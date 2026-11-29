@@ -237,27 +237,4 @@ class OrgAccessServiceTest {
         assertThat(service(true).isLockoutEnabled()).isTrue();
         assertThat(service(false).isLockoutEnabled()).isFalse();
     }
-
-    @Test
-    @DisplayName("isLockedOut: LOCKED with the switch on")
-    void isLockedOut_shouldBeTrue_whenLockedAndSwitchOn() {
-        givenOrg(false, false, inDays(-1));
-
-        assertThat(service(true).isLockedOut(orgId)).isTrue();
-    }
-
-    @Test
-    @DisplayName("isLockedOut: a trial org with the switch on is not locked out")
-    void isLockedOut_shouldBeFalse_whenTrial() {
-        givenOrg(false, false, inDays(1));
-
-        assertThat(service(true).isLockedOut(orgId)).isFalse();
-    }
-
-    @Test
-    @DisplayName("isLockedOut: never with the switch off, without the state being read")
-    void isLockedOut_shouldBeFalse_whenSwitchOff() {
-        assertThat(service(false).isLockedOut(orgId)).isFalse();
-        verify(subscriptionRepository, never()).isInternal(any());
-    }
 }

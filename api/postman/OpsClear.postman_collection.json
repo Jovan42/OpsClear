@@ -293,9 +293,37 @@
 							"host": ["{{baseUrl}}"],
 							"path": ["api", "projects"]
 						},
-						"description": "List all projects owned by the authenticated user. Each project includes `requireCompletionApproval` and `hiddenJobSections` (job-detail sections hidden on this project, empty = all shown, ADR-0053)."
+						"description": "List all projects owned by the authenticated user. Each project includes `requireCompletionApproval` and `hiddenJobSections` (job-detail sections hidden on this project, empty = all shown, ADR-0053). 402 `OrgLocked` when the caller's organisation is locked and the lock-out switch is on (ADR-0067)."
 					},
-					"response": []
+					"response": [
+						{
+							"name": "402 organisation locked",
+							"originalRequest": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{baseUrl}}/api/projects",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"projects"
+									]
+								}
+							},
+							"status": "Payment Required",
+							"code": 402,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"error\": \"OrgLocked\",\n  \"message\": \"Your organisation's trial has ended\",\n  \"timestamp\": \"2026-12-28T09:00:00Z\"\n}"
+						}
+					]
 				},
 				{
 					"name": "Get Project",
@@ -1453,7 +1481,7 @@
 								"organisations"
 							]
 						},
-						"description": "Creates an organisation with the caller as its owner. `slug` (the ID prefix) is stored upper-case. 409 when the slug is taken or the caller already belongs to an organisation. While sign-up is closed (`OPSCLEAR_SIGNUP_OPEN=false`, see `GET /api/public/signup`), 403 for everyone except super users (ADR-0066)."
+						"description": "Creates an organisation with the caller as its owner. `slug` (the ID prefix) is stored upper-case. 409 when the slug is taken or the caller already belongs to an organisation. While sign-up is closed (`OPSCLEAR_SIGNUP_OPEN=false`, see `GET /api/public/signup`), 403 for everyone except super users (ADR-0066). A new organisation starts a free trial of `OPSCLEAR_TRIAL_DAYS` (default 30) with every add-on, 5 members and 3 active projects (ADR-0067); the response carries it in `access`. `access` (ADR-0067): `state` is `INTERNAL`, `PAID` (real Paddle billing, `PAST_DUE` included), `TRIAL` (`trialEndsAt` in the future) or `LOCKED` (trial over, cancelled subscription run out, or never had a trial). `maxMembers` / `maxProjects` are the caps (null = unlimited: internal orgs, or a tier with unlimited projects), with the current `memberCount`, `pendingInviteCount` and `activeProjectCount`. `lockoutEnabled` false (`OPSCLEAR_LOCKOUT_ENABLED`, default false until Paddle is live) means a `LOCKED` org isn't blocked yet."
 					},
 					"response": [
 						{
@@ -1490,7 +1518,7 @@
 									"value": "application/json"
 								}
 							],
-							"body": "{\n  \"id\": \"{{orgId}}\",\n  \"name\": \"Brightline Renovations\",\n  \"slug\": \"BRL\",\n  \"createdBy\": \"{{userId}}\",\n  \"createdByName\": \"Ana\",\n  \"createdAt\": \"2026-11-27T10:30:00Z\"\n}"
+							"body": "{\n  \"id\": \"{{orgId}}\",\n  \"name\": \"Brightline Renovations\",\n  \"slug\": \"BRL\",\n  \"createdBy\": \"{{userId}}\",\n  \"createdByName\": \"Ana\",\n  \"createdAt\": \"2026-11-27T10:30:00Z\",\n  \"access\": {\n    \"state\": \"TRIAL\",\n    \"trialEndsAt\": \"2026-12-27T10:30:00Z\",\n    \"maxMembers\": 5,\n    \"maxProjects\": 3,\n    \"memberCount\": 1,\n    \"pendingInviteCount\": 0,\n    \"activeProjectCount\": 0,\n    \"lockoutEnabled\": false\n  }\n}"
 						},
 						{
 							"name": "403 sign-up closed",
@@ -1529,9 +1557,86 @@
 							"body": "{\n  \"error\": \"Forbidden\",\n  \"message\": \"Sign-up is closed until launch\",\n  \"timestamp\": \"2026-11-27T10:30:00Z\"\n}"
 						}
 					]
+				},
+				{
+					"name": "Get My Organisation",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/organisations/mine",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"organisations",
+								"mine"
+							]
+						},
+						"description": "The caller's organisation, or 204 when they don't belong to one yet (onboarding). Always allowed, also for a locked organisation, so the app can show the paywall. `access` (ADR-0067): `state` is `INTERNAL`, `PAID` (real Paddle billing, `PAST_DUE` included), `TRIAL` (`trialEndsAt` in the future) or `LOCKED` (trial over, cancelled subscription run out, or never had a trial). `maxMembers` / `maxProjects` are the caps (null = unlimited: internal orgs, or a tier with unlimited projects), with the current `memberCount`, `pendingInviteCount` and `activeProjectCount`. `lockoutEnabled` false (`OPSCLEAR_LOCKOUT_ENABLED`, default false until Paddle is live) means a `LOCKED` org isn't blocked yet."
+					},
+					"response": [
+						{
+							"name": "200 in a trial",
+							"originalRequest": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{baseUrl}}/api/organisations/mine",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"organisations",
+										"mine"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"id\": \"{{orgId}}\",\n  \"name\": \"Brightline Renovations\",\n  \"slug\": \"BRL\",\n  \"createdBy\": \"{{userId}}\",\n  \"createdByName\": \"Ana\",\n  \"createdAt\": \"2026-11-27T10:30:00Z\",\n  \"access\": {\n    \"state\": \"TRIAL\",\n    \"trialEndsAt\": \"2026-12-27T10:30:00Z\",\n    \"maxMembers\": 5,\n    \"maxProjects\": 3,\n    \"memberCount\": 1,\n    \"pendingInviteCount\": 0,\n    \"activeProjectCount\": 0,\n    \"lockoutEnabled\": false\n  }\n}"
+						},
+						{
+							"name": "200 locked (trial ended, lock-out on)",
+							"originalRequest": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{baseUrl}}/api/organisations/mine",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"organisations",
+										"mine"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"id\": \"{{orgId}}\",\n  \"name\": \"Brightline Renovations\",\n  \"slug\": \"BRL\",\n  \"createdBy\": \"{{userId}}\",\n  \"createdByName\": \"Ana\",\n  \"createdAt\": \"2026-11-27T10:30:00Z\",\n  \"access\": {\n    \"state\": \"LOCKED\",\n    \"trialEndsAt\": \"2026-11-26T10:30:00Z\",\n    \"maxMembers\": 5,\n    \"maxProjects\": 3,\n    \"memberCount\": 3,\n    \"pendingInviteCount\": 1,\n    \"activeProjectCount\": 2,\n    \"lockoutEnabled\": true\n  }\n}"
+						}
+					]
 				}
 			],
-			"description": "Organisation creation."
+			"description": "Organisation creation and the caller's organisation, with its trial and access state.\n\n**402 OrgLocked (ADR-0067):** when the caller's organisation is `LOCKED` and the lock-out switch is on, every `/api/**` call returns `402 {\"error\": \"OrgLocked\", \"message\": \"Your organisation's trial has ended\"}`, for JWT and API key callers alike, except the allowlist: `/api/users/**`, `/api/user/preferences`, `/api/organisations/mine`, `GET /api/organisations/{id}`, `/api/organisations/{orgId}/subscription/**` (Paddle checkout included), `/api/organisations/{orgId}/credits/**`, `/api/subscriptions/catalog`, `/api/health`, `/api/webhooks/**`, `GET /api/invites/{token}`, `/api/public/**`, `/api/super-admin/**`. Users without an organisation are never blocked. Example: the 402 response on Projects > List My Projects."
 		},
 		{
 			"name": "Sign-ups",

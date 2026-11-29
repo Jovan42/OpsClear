@@ -2,6 +2,7 @@ package com.opsclear.security;
 
 import com.opsclear.exception.ErrorMessages;
 import com.opsclear.exception.OrgLockedException;
+import com.opsclear.model.OrgAccessState;
 import com.opsclear.model.OrganisationModel;
 import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.service.OrgAccessService;
@@ -16,9 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Collections;
@@ -83,7 +82,7 @@ class OrgLockInterceptorTest {
         authenticate();
         when(organisationRepository.findByMember(userId))
                 .thenReturn(Optional.of(OrganisationModel.builder().id(orgId).build()));
-        when(orgAccessService.isLockedOut(orgId)).thenReturn(true);
+        when(orgAccessService.state(orgId)).thenReturn(OrgAccessState.LOCKED);
 
         assertThatThrownBy(() -> interceptor.preHandle(request("GET", "/api/projects"), response, new Object()))
                 .isInstanceOf(OrgLockedException.class)
@@ -97,7 +96,7 @@ class OrgLockInterceptorTest {
         authenticate();
         when(organisationRepository.findByMember(userId))
                 .thenReturn(Optional.of(OrganisationModel.builder().id(orgId).build()));
-        when(orgAccessService.isLockedOut(orgId)).thenReturn(false);
+        when(orgAccessService.state(orgId)).thenReturn(OrgAccessState.TRIAL);
 
         assertThat(interceptor.preHandle(request("POST", "/api/projects"), response, new Object())).isTrue();
     }
@@ -110,26 +109,7 @@ class OrgLockInterceptorTest {
         when(organisationRepository.findByMember(userId)).thenReturn(Optional.empty());
 
         assertThat(interceptor.preHandle(request("POST", "/api/organisations"), response, new Object())).isTrue();
-        verify(orgAccessService, never()).isLockedOut(any());
-    }
-
-    @Test
-    @DisplayName("No authentication or an anonymous one passes without an org lookup")
-    void preHandle_shouldPass_whenUnauthenticated() {
-        when(orgAccessService.isLockoutEnabled()).thenReturn(true);
-
-        assertThat(interceptor.preHandle(request("GET", "/api/projects"), response, new Object())).isTrue();
-
-        SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
-                "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
-        assertThat(interceptor.preHandle(request("GET", "/api/projects"), response, new Object())).isTrue();
-
-        UsernamePasswordAuthenticationToken unauthenticated =
-                new UsernamePasswordAuthenticationToken(userId.toString(), null);
-        SecurityContextHolder.getContext().setAuthentication(unauthenticated);
-        assertThat(interceptor.preHandle(request("GET", "/api/projects"), response, new Object())).isTrue();
-
-        verify(organisationRepository, never()).findByMember(any());
+        verify(orgAccessService, never()).state(any());
     }
 
     @Test
@@ -145,35 +125,35 @@ class OrgLockInterceptorTest {
         interceptor.preHandle(request, response, new Object());
 
         verify(organisationRepository, times(1)).findByMember(userId);
-        verify(orgAccessService, times(2)).isLockedOut(orgId);
+        verify(orgAccessService, times(2)).state(orgId);
     }
 
     @ParameterizedTest(name = "{0} {1} is allowlisted: {2}")
     @CsvSource({
-            "GET, /api/users/me, true",
-            "PATCH, /api/users/me, true",
-            "PUT, /api/user/preferences, true",
-            "GET, /api/organisations/mine, true",
-            "GET, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11, true",
-            "PATCH, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11, false",
-            "DELETE, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11, false",
-            "GET, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/subscription, true",
-            "PUT, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/subscription, true",
-            "POST, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/subscription/paddle, true",
-            "POST, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/subscription/paddle/preview, true",
-            "GET, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/credits/balance, true",
-            "GET, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/members, false",
-            "POST, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/invites, false",
-            "GET, /api/subscriptions/catalog, true",
-            "GET, /api/health, true",
-            "POST, /api/webhooks/paddle, true",
-            "GET, /api/invites/abc123, true",
-            "POST, /api/invites/abc123/accept, false",
-            "POST, /api/public/signups, true",
-            "GET, /api/super-admin/organisations, true",
-            "OPTIONS, /api/projects, true",
-            "GET, /api/projects, false",
-            "GET, /api/notifications/stream, false"
+        "GET, /api/users/me, true",
+        "PATCH, /api/users/me, true",
+        "PUT, /api/user/preferences, true",
+        "GET, /api/organisations/mine, true",
+        "GET, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11, true",
+        "PATCH, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11, false",
+        "DELETE, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11, false",
+        "GET, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/subscription, true",
+        "PUT, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/subscription, true",
+        "POST, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/subscription/paddle, true",
+        "POST, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/subscription/paddle/preview, true",
+        "GET, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/credits/balance, true",
+        "GET, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/members, false",
+        "POST, /api/organisations/0b8f6a3e-2f7c-4a8e-9d1a-0c2c1f0d9e11/invites, false",
+        "GET, /api/subscriptions/catalog, true",
+        "GET, /api/health, true",
+        "POST, /api/webhooks/paddle, true",
+        "GET, /api/invites/abc123, true",
+        "POST, /api/invites/abc123/accept, false",
+        "POST, /api/public/signups, true",
+        "GET, /api/super-admin/organisations, true",
+        "OPTIONS, /api/projects, true",
+        "GET, /api/projects, false",
+        "GET, /api/notifications/stream, false"
     })
     void isAllowlisted_shouldMatchTheAllowlist(String method, String uri, boolean allowed) {
         assertThat(OrgLockInterceptor.isAllowlisted(request(method, uri))).isEqualTo(allowed);

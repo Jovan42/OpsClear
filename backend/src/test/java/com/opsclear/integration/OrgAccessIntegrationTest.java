@@ -1,6 +1,7 @@
 package com.opsclear.integration;
 
 import com.opsclear.model.OrgInviteModel;
+import com.opsclear.model.OrgLimits;
 import com.opsclear.model.OrganisationModel;
 import com.opsclear.model.OrganisationRole;
 import com.opsclear.model.ProjectMemberModel;
@@ -18,6 +19,7 @@ import com.opsclear.repository.ProjectMemberRepository;
 import com.opsclear.repository.ProjectRepository;
 import com.opsclear.repository.SubscriptionTierRepository;
 import com.opsclear.repository.UserRepository;
+import com.opsclear.service.OrgAccessService;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,6 +69,7 @@ class OrgAccessIntegrationTest {
     @Autowired private JobRepository jobRepository;
     @Autowired private ApiKeyRepository apiKeyRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private OrgAccessService orgAccessService;
 
     private UUID ownerId;
     private UUID orgId;
@@ -234,6 +237,25 @@ class OrgAccessIntegrationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get(ApiPaths.dashboard(projectId)).with(owner()))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("OrgAccessService.limits: internal unlimited, paid the tier's caps, trial and locked the trial caps")
+    void limits_shouldFollowTheState() {
+        givenOrg(inDays(5));
+        assertThat(orgAccessService.limits(orgId)).usingRecursiveComparison().isEqualTo(new OrgLimits(5, 3));
+
+        organisationRepository.updateTrialEndsAt(orgId, inDays(-1));
+        assertThat(orgAccessService.limits(orgId)).usingRecursiveComparison().isEqualTo(new OrgLimits(5, 3));
+
+        SubscriptionTierModel tier = tier(true);
+        givenPaid(tier, "ACTIVE");
+        assertThat(orgAccessService.limits(orgId)).usingRecursiveComparison()
+                .isEqualTo(new OrgLimits(tier.getMaxMembers(), null));
+
+        dsl.update(ORG_SUBSCRIPTIONS).set(ORG_SUBSCRIPTIONS.IS_INTERNAL, true)
+                .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId)).execute();
+        assertThat(orgAccessService.limits(orgId)).usingRecursiveComparison().isEqualTo(OrgLimits.unlimited());
     }
 
     @Test

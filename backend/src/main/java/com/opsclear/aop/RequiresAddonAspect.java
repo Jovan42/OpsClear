@@ -22,7 +22,8 @@ import java.util.UUID;
 /**
  * Applies the add-on rule from {@link AddonAccessChecker} to every {@code @RequiresAddon} endpoint: internal and trial
  * orgs pass (ADR-0067), a paid org needs the add-on in its real, webhook-confirmed Paddle subscription (JOB-200: a
- * staged tier/add-on pick is not itself access, mirrored by {@code addonAccess.ts} on the frontend). Also enforces
+ * staged tier/add-on pick is not itself access). The frontend's {@code addonAccess.ts} mirrors the internal and paid
+ * rules; the trial rule reaches it with JOB-448 (Frontend 1: Trial banner and paywall). Also enforces
  * ADR-0044's PAST_DUE gating: reads stay available, writes are blocked until payment recovers. Detects read vs. write
  * by inspecting the intercepted method's own {@code @GetMapping}: every {@code @RequiresAddon} method carries exactly
  * one Spring mapping annotation, so this needs no separate read/write metadata.

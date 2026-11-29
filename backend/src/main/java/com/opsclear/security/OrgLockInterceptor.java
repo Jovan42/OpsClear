@@ -2,6 +2,7 @@ package com.opsclear.security;
 
 import com.opsclear.exception.ErrorMessages;
 import com.opsclear.exception.OrgLockedException;
+import com.opsclear.model.OrgAccessState;
 import com.opsclear.model.OrganisationModel;
 import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.service.OrgAccessService;
@@ -11,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.server.PathContainer;
 import org.springframework.lang.NonNull;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -31,7 +31,7 @@ import java.util.UUID;
  * <ul>
  *   <li>The caller's org is resolved from the user ({@code findByMember}, one org per user). An API key acts as its
  *       user, so a key of a locked org is blocked too. The lookup is cached per request.</li>
- *   <li>Unauthenticated calls and users without an org pass (onboarding needs that).</li>
+ *   <li>Users without an org pass (onboarding needs that).</li>
  *   <li>While the lock-out switch is off ({@code opsclear.lockout.enabled=false}), nothing is blocked.</li>
  * </ul>
  */
@@ -39,7 +39,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class OrgLockInterceptor implements HandlerInterceptor {
 
-    static final String ORG_ID_ATTRIBUTE = OrgLockInterceptor.class.getName() + ".orgId";
+    public static final String ORG_ID_ATTRIBUTE = OrgLockInterceptor.class.getName() + ".orgId";
 
     private static final List<AllowedRoute> ALLOWLIST = List.of(
             AllowedRoute.any("/api/users/**"),
@@ -65,7 +65,7 @@ public class OrgLockInterceptor implements HandlerInterceptor {
             return true;
         }
         Optional<UUID> orgId = resolveCallerOrg(request);
-        if (orgId.isPresent() && orgAccessService.isLockedOut(orgId.get())) {
+        if (orgId.isPresent() && orgAccessService.state(orgId.get()) == OrgAccessState.LOCKED) {
             throw new OrgLockedException(ErrorMessages.Organisation.LOCKED);
         }
         return true;
@@ -87,19 +87,12 @@ public class OrgLockInterceptor implements HandlerInterceptor {
         if (cached != null) {
             return (Optional<UUID>) cached;
         }
-        Optional<UUID> orgId = callerUserId()
-                .flatMap(organisationRepository::findByMember)
+        // Always authenticated here: SecurityConfig permits anonymous access only to allowlisted paths.
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        Optional<UUID> orgId = organisationRepository.findByMember(SecurityUtils.resolveUserId(auth))
                 .map(OrganisationModel::getId);
         request.setAttribute(ORG_ID_ATTRIBUTE, orgId);
         return orgId;
-    }
-
-    private static Optional<UUID> callerUserId() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
-            return Optional.empty();
-        }
-        return Optional.of(SecurityUtils.resolveUserId(auth));
     }
 
     private record AllowedRoute(HttpMethod method, PathPattern pattern) {

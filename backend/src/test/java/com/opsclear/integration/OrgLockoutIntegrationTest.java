@@ -1,5 +1,6 @@
 package com.opsclear.integration;
 
+import com.opsclear.aop.AddonCode;
 import com.opsclear.exception.ErrorMessages;
 import com.opsclear.model.ApiKeyModel;
 import com.opsclear.model.OrganisationModel;
@@ -17,33 +18,49 @@ import com.opsclear.repository.ProjectRepository;
 import com.opsclear.repository.SubscriptionAddonRepository;
 import com.opsclear.repository.SubscriptionTierRepository;
 import com.opsclear.repository.UserRepository;
+import com.opsclear.security.OrgLockInterceptor;
+import com.opsclear.service.AddonAccessChecker;
 import com.opsclear.service.ApiKeyService;
+import com.opsclear.service.NotificationStreamRegistry;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static com.opsclear.generated.jooq.Tables.ORG_SUBSCRIPTIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** ADR-0067 lock-out with the switch on: 402 {@code OrgLocked} for locked orgs, the allowlist, API keys. */
@@ -65,6 +82,8 @@ class OrgLockoutIntegrationTest {
     @Autowired private JobRepository jobRepository;
     @Autowired private ApiKeyRepository apiKeyRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private AddonAccessChecker addonAccessChecker;
+    @Autowired private NotificationStreamRegistry streamRegistry;
 
     private UUID ownerId;
     private UUID orgId;
@@ -185,8 +204,8 @@ class OrgLockoutIntegrationTest {
     // --- allowlist ---
 
     @Test
-    @DisplayName("Locked org: the allowlist passes, and the org shows LOCKED with lockoutEnabled true")
-    void locked_shouldPassAllowlist() throws Exception {
+    @DisplayName("Locked org: its own org shows LOCKED with lockoutEnabled true")
+    void locked_shouldSeeItsAccessState() throws Exception {
         givenLockedOrg();
 
         mockMvc.perform(get(ApiPaths.MY_ORG).with(owner()))
@@ -196,14 +215,88 @@ class OrgLockoutIntegrationTest {
         mockMvc.perform(get(ApiPaths.organisation(orgId)).with(owner()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.access.state").value("LOCKED"));
-        mockMvc.perform(get(ApiPaths.USER_PREFERENCES).with(owner())).andExpect(status().isOk());
-        mockMvc.perform(get(ApiPaths.usersSearch("own")).with(owner())).andExpect(notLocked());
-        mockMvc.perform(get(ApiPaths.SUBSCRIPTION_CATALOG).with(owner())).andExpect(status().isOk());
-        mockMvc.perform(get(ApiPaths.HEALTH).with(owner())).andExpect(status().isOk());
-        mockMvc.perform(get(ApiPaths.orgSubscription(orgId)).with(owner())).andExpect(notLocked());
-        mockMvc.perform(get(ApiPaths.orgCreditsBalance(orgId)).with(owner())).andExpect(status().isOk());
-        mockMvc.perform(get(ApiPaths.SUPER_ADMIN_ORGANISATIONS).with(owner())).andExpect(status().isForbidden());
-        mockMvc.perform(get(ApiPaths.publicInvite("no-such-token"))).andExpect(status().isNotFound());
+    }
+
+    // One case per allowlist entry, so removing any one entry fails its own case. All are called with the owner's
+    // JWT: anonymous callers have no org, so only an authenticated call proves the entry is allowlisted.
+    static Stream<Arguments> allowlist() {
+        return Stream.of(
+                allowed("/api/users/**", HttpMethod.GET, id -> ApiPaths.usersSearch("own"), null),
+                allowed("/api/user/preferences", HttpMethod.GET, id -> ApiPaths.USER_PREFERENCES, 200),
+                allowed("/api/organisations/mine", HttpMethod.GET, id -> ApiPaths.MY_ORG, 200),
+                allowed("GET /api/organisations/{id}", HttpMethod.GET, ApiPaths::organisation, 200),
+                allowed("/api/organisations/{orgId}/subscription/**", HttpMethod.GET, ApiPaths::orgSubscription, null),
+                allowed("/api/organisations/{orgId}/subscription/** (Paddle checkout)", HttpMethod.POST,
+                        ApiPaths::paddleSubscriptionCancel, null),
+                allowed("/api/organisations/{orgId}/credits/**", HttpMethod.GET, ApiPaths::orgCreditsBalance, 200),
+                allowed("/api/subscriptions/catalog", HttpMethod.GET, id -> ApiPaths.SUBSCRIPTION_CATALOG, 200),
+                allowed("/api/health", HttpMethod.GET, id -> ApiPaths.HEALTH, 200),
+                allowed("/api/webhooks/**", HttpMethod.POST, id -> ApiPaths.WEBHOOKS_PADDLE, null),
+                allowed("GET /api/invites/{token}", HttpMethod.GET, id -> ApiPaths.publicInvite("no-such-token"), 404),
+                allowed("/api/public/**", HttpMethod.GET, id -> ApiPaths.PUBLIC_SIGNUP_STATUS, 200),
+                allowed("/api/super-admin/**", HttpMethod.GET, id -> ApiPaths.SUPER_ADMIN_ORGANISATIONS, 403));
+    }
+
+    // expectedStatus null: any status but 402 (the endpoint's own answer depends on Paddle or request details).
+    private static Arguments allowed(String entry, HttpMethod method, Function<UUID, String> path,
+                                     Integer expectedStatus) {
+        return Arguments.of(entry, method, path, expectedStatus);
+    }
+
+    @ParameterizedTest(name = "allowlisted: {0}")
+    @MethodSource("allowlist")
+    void locked_shouldPassAllowlistEntry(String entry, HttpMethod method, Function<UUID, String> path,
+                                         Integer expectedStatus) throws Exception {
+        givenLockedOrg();
+
+        ResultActions result = mockMvc.perform(MockMvcRequestBuilders.request(method, path.apply(orgId))
+                .with(owner()).contentType(MediaType.APPLICATION_JSON).content("{}"));
+
+        result.andExpect(expectedStatus == null ? notLocked() : status().is(expectedStatus));
+    }
+
+    @Test
+    @DisplayName("Locked org: an OPTIONS request (CORS preflight shape) is never blocked")
+    void locked_shouldPassOptions() throws Exception {
+        givenLockedOrg();
+
+        mockMvc.perform(options(ApiPaths.PROJECTS).with(owner())).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Locked org: GET /organisations/{id} is allowlisted, PATCH on the same path is blocked")
+    void locked_shouldBlockNonGetOnGetOnlyPaths() throws Exception {
+        givenLockedOrg();
+
+        // GET /api/invites/{token} has no other method mapped, so Spring answers 405 before any interceptor runs.
+        expectOrgLocked(mockMvc.perform(patch(ApiPaths.organisation(orgId)).with(owner())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Renamed\", \"slug\": \"ACM\"}")));
+        assertThat(organisationRepository.findByIdAndDeletedAtIsNull(orgId).orElseThrow().getName())
+                .isEqualTo("Acme");
+    }
+
+    @Test
+    @DisplayName("The caller's org is resolved once per request and reused on the async re-dispatch of the stream")
+    void trial_shouldReuseTheOrgOnAsyncDispatch() throws Exception {
+        givenOrg(Instant.now().plus(Duration.ofDays(10)));
+
+        MvcResult stream = mockMvc.perform(get(ApiPaths.notificationStream()).with(owner()))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        assertThat(stream.getRequest().getAttribute(OrgLockInterceptor.ORG_ID_ATTRIBUTE)).isEqualTo(Optional.of(orgId));
+
+        streamRegistry.closeAll();
+        stream.getAsyncResult(Duration.ofSeconds(5).toMillis());
+        mockMvc.perform(asyncDispatch(stream)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Switch on: AddonAccessChecker gives a locked org no add-on, reads or writes")
+    void checker_shouldDenyLockedOrg_whenSwitchOn() {
+        givenLockedOrg();
+
+        assertThat(addonAccessChecker.hasAddonAccess(orgId, AddonCode.DASHBOARD)).isFalse();
+        assertThat(addonAccessChecker.isAddonUsableForWrites(orgId, AddonCode.APPROVALS)).isFalse();
     }
 
     @Test
@@ -218,8 +311,8 @@ class OrgLockoutIntegrationTest {
     }
 
     @Test
-    @DisplayName("Locked org: GET-only allowlist entries still block other methods on the same path")
-    void locked_shouldBlockNonGetOnGetOnlyEntry() throws Exception {
+    @DisplayName("Locked org: invite accept is not allowlisted (only the GET invite page is)")
+    void locked_shouldBlockInviteAccept() throws Exception {
         givenLockedOrg();
 
         expectOrgLocked(mockMvc.perform(post(ApiPaths.acceptInvite("some-token")).with(owner())));

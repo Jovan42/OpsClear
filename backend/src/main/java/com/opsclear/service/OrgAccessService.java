@@ -72,15 +72,12 @@ public class OrgAccessService {
                 .build();
     }
 
-    /** The lock-out switch: while {@code false}, a {@code LOCKED} org gets no 402 and keeps add-on access. */
+    /**
+     * The lock-out switch. While {@code false}, a {@code LOCKED} org gets no 402 and keeps add-on access; while
+     * {@code true}, every non-allowlisted API call from a {@code LOCKED} org gets 402 {@code OrgLocked}.
+     */
     public boolean isLockoutEnabled() {
         return lockoutProperties.enabled();
-    }
-
-    /** {@code LOCKED} and the switch is on: every non-allowlisted API call gets 402 {@code OrgLocked}. */
-    @Transactional(readOnly = true)
-    public boolean isLockedOut(UUID orgId) {
-        return lockoutProperties.enabled() && state(orgId) == OrgAccessState.LOCKED;
     }
 
     private OrgAccessState stateFor(UUID orgId, Optional<Instant> trialEndsAt) {
