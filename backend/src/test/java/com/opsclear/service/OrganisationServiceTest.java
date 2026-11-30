@@ -6,9 +6,11 @@ import com.opsclear.dto.UpdateOrganisationRequest;
 import com.opsclear.exception.ConflictException;
 import com.opsclear.exception.ForbiddenException;
 import com.opsclear.exception.NotFoundException;
+import com.opsclear.model.EmailSignupModel;
 import com.opsclear.model.OrganisationModel;
 import com.opsclear.model.OrganisationRole;
 import com.opsclear.model.UserModel;
+import com.opsclear.repository.EmailSignupRepository;
 import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +40,7 @@ class OrganisationServiceTest {
     @Mock private OrganisationRepository organisationRepository;
     @Mock private UserRepository userRepository;
     @Mock private FriendlyIdService friendlyIdService;
+    @Mock private EmailSignupRepository emailSignupRepository;
 
     private static final TrialProperties TRIAL = new TrialProperties(30, 5, 3);
 
@@ -51,8 +54,7 @@ class OrganisationServiceTest {
 
     @BeforeEach
     void setUp() {
-        organisationService =
-                new OrganisationService(organisationRepository, userRepository, friendlyIdService, TRIAL, true);
+        organisationService = service(TRIAL, true);
 
         ownerId = UUID.randomUUID();
         memberId = UUID.randomUUID();
@@ -68,6 +70,11 @@ class OrganisationServiceTest {
                 .createdByName("Owner")
                 .createdAt(Instant.now())
                 .build();
+    }
+
+    private OrganisationService service(TrialProperties trial, boolean signupOpen) {
+        return new OrganisationService(organisationRepository, userRepository, friendlyIdService, trial,
+                emailSignupRepository, signupOpen);
     }
 
     // --- create ---
@@ -97,9 +104,7 @@ class OrganisationServiceTest {
     @Test
     @DisplayName("create_shouldStartATrialOfTheConfiguredDays (ADR-0067)")
     void create_shouldStartATrialOfTheConfiguredDays() {
-        organisationService =
-                new OrganisationService(organisationRepository, userRepository, friendlyIdService,
-                        new TrialProperties(14, 5, 3), true);
+        organisationService = service(new TrialProperties(14, 5, 3), true);
         when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
         when(organisationRepository.save(any())).thenReturn(org);
 
@@ -111,6 +116,52 @@ class OrganisationServiceTest {
         verify(organisationRepository).save(captor.capture());
         assertThat(captor.getValue().getTrialEndsAt())
                 .isBetween(before.plus(Duration.ofDays(14)), after.plus(Duration.ofDays(14)));
+    }
+
+    @Test
+    @DisplayName("create_shouldRedeemTheCreatorsSignupCode_andSetTheTrialFromItsBenefit (ADR-0066)")
+    void create_shouldRedeemTheCreatorsSignupCode_andSetTheTrialFromItsBenefit() {
+        organisationService = service(new TrialProperties(14, 5, 3), true);
+        UUID signupId = UUID.randomUUID();
+        when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
+        when(organisationRepository.save(any())).thenReturn(org);
+        when(emailSignupRepository.findOldestUnredeemedWithCode("owner@example.com"))
+                .thenReturn(Optional.of(EmailSignupModel.builder().id(signupId).code("TRIAL").build()));
+
+        OrganisationModel result =
+                organisationService.create(new CreateOrganisationRequest("Acme Corp", "acm"), ownerId);
+
+        Instant expected = org.getCreatedAt().plus(Duration.ofDays(30));
+        assertThat(result.getTrialEndsAt()).isEqualTo(expected);
+        verify(organisationRepository).updateTrialEndsAt(orgId, expected);
+        verify(emailSignupRepository).markRedeemed(signupId, orgId);
+    }
+
+    @Test
+    @DisplayName("create_shouldKeepTheDefaultTrial_whenTheCreatorHasNoSignupWithACode")
+    void create_shouldKeepTheDefaultTrial_whenTheCreatorHasNoSignupWithACode() {
+        when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
+        when(organisationRepository.save(any())).thenReturn(org);
+        when(emailSignupRepository.findOldestUnredeemedWithCode("owner@example.com")).thenReturn(Optional.empty());
+
+        organisationService.create(new CreateOrganisationRequest("Acme Corp", "acm"), ownerId);
+
+        verify(organisationRepository, never()).updateTrialEndsAt(any(), any());
+        verify(emailSignupRepository, never()).markRedeemed(any(), any());
+    }
+
+    @Test
+    @DisplayName("create_shouldRedeemNothing_whenTheStoredCodeIsNoLongerInTheMap")
+    void create_shouldRedeemNothing_whenTheStoredCodeIsNoLongerInTheMap() {
+        when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
+        when(organisationRepository.save(any())).thenReturn(org);
+        when(emailSignupRepository.findOldestUnredeemedWithCode("owner@example.com"))
+                .thenReturn(Optional.of(EmailSignupModel.builder().id(UUID.randomUUID()).code("RETIRED").build()));
+
+        organisationService.create(new CreateOrganisationRequest("Acme Corp", "acm"), ownerId);
+
+        verify(organisationRepository, never()).updateTrialEndsAt(any(), any());
+        verify(emailSignupRepository, never()).markRedeemed(any(), any());
     }
 
     @Test
@@ -168,7 +219,7 @@ class OrganisationServiceTest {
     @DisplayName("create_shouldThrowForbiddenException_whenSignupClosedAndCallerIsNotSuperUser")
     void create_shouldThrowForbiddenException_whenSignupClosedAndCallerIsNotSuperUser() {
         OrganisationService closed =
-                new OrganisationService(organisationRepository, userRepository, friendlyIdService, TRIAL, false);
+                service(TRIAL, false);
         when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
 
         assertThatThrownBy(() -> closed.create(new CreateOrganisationRequest("Acme", "ACM"), ownerId))
@@ -182,7 +233,7 @@ class OrganisationServiceTest {
     @DisplayName("create_shouldCreateOrg_whenSignupClosedAndCallerIsSuperUser")
     void create_shouldCreateOrg_whenSignupClosedAndCallerIsSuperUser() {
         OrganisationService closed =
-                new OrganisationService(organisationRepository, userRepository, friendlyIdService, TRIAL, false);
+                service(TRIAL, false);
         owner.setSuperUser(true);
         when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
         when(organisationRepository.existsBySlugAndDeletedAtIsNull("ACM")).thenReturn(false);
@@ -197,7 +248,7 @@ class OrganisationServiceTest {
     @DisplayName("isSignupOpen_shouldReflectTheSetting")
     void isSignupOpen_shouldReflectTheSetting() {
         assertThat(organisationService.isSignupOpen()).isTrue();
-        assertThat(new OrganisationService(organisationRepository, userRepository, friendlyIdService, TRIAL, false)
+        assertThat(service(TRIAL, false)
                 .isSignupOpen()).isFalse();
     }
 

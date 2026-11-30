@@ -7,9 +7,13 @@ import com.opsclear.exception.ConflictException;
 import com.opsclear.exception.ErrorMessages;
 import com.opsclear.exception.ForbiddenException;
 import com.opsclear.exception.NotFoundException;
+import com.opsclear.model.EmailSignupModel;
 import com.opsclear.model.OrganisationModel;
 import com.opsclear.model.OrganisationRole;
+import com.opsclear.model.SignupCode;
+import com.opsclear.model.TrialDays;
 import com.opsclear.model.UserModel;
+import com.opsclear.repository.EmailSignupRepository;
 import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -30,17 +35,20 @@ public class OrganisationService {
     private final UserRepository userRepository;
     private final FriendlyIdService friendlyIdService;
     private final TrialProperties trialProperties;
+    private final EmailSignupRepository emailSignupRepository;
     private final boolean signupOpen;
 
     public OrganisationService(OrganisationRepository organisationRepository,
                                UserRepository userRepository,
                                FriendlyIdService friendlyIdService,
                                TrialProperties trialProperties,
+                               EmailSignupRepository emailSignupRepository,
                                @Value("${opsclear.signup.open:true}") boolean signupOpen) {
         this.organisationRepository = organisationRepository;
         this.userRepository = userRepository;
         this.friendlyIdService = friendlyIdService;
         this.trialProperties = trialProperties;
+        this.emailSignupRepository = emailSignupRepository;
         this.signupOpen = signupOpen;
     }
 
@@ -76,6 +84,7 @@ public class OrganisationService {
         friendlyIdService.seedForOrg(org.getId());
 
         log.info("Created organisation '{}' (slug={}) by user {}", org.getName(), org.getSlug(), callerId);
+        redeemSignupCode(org, caller);
         return org;
     }
 
@@ -118,11 +127,40 @@ public class OrganisationService {
     }
 
     /**
-     * ADR-0067: every new org starts a trial of {@code opsclear.trial.days}. The one place a new org's trial end is
-     * decided; a redeemed sign-up code (ADR-0066, JOB-443) overrides it here, in the same transaction.
+     * ADR-0067: every new org starts a trial of {@code opsclear.trial.days}. A redeemed sign-up code overrides it
+     * right after creation, in the same transaction ({@link #redeemSignupCode}).
      */
     private Instant newTrialEndsAt() {
         return Instant.now().plus(Duration.ofDays(trialProperties.days()));
+    }
+
+    /**
+     * ADR-0066: the creator's oldest unredeemed sign-up with a code (their verified email, any case, any list) gives
+     * the new org its benefit, once. Runs in the caller's transaction, so a failure here rolls back the org too.
+     */
+    private void redeemSignupCode(OrganisationModel org, UserModel caller) {
+        emailSignupRepository.findOldestUnredeemedWithCode(caller.getEmail())
+                .ifPresent(signup -> redeem(org, signup));
+    }
+
+    private void redeem(OrganisationModel org, EmailSignupModel signup) {
+        Optional<SignupCode> parsed = SignupCode.parse(signup.getCode());
+        if (parsed.isEmpty()) {
+            // A code removed from the map after it was stored: nothing to give, the default trial stays
+            log.warn("Sign-up {} has unknown code {}, nothing redeemed for organisation {}",
+                    signup.getId(), signup.getCode(), org.getId());
+            return;
+        }
+        SignupCode code = parsed.get();
+        switch (code.benefit()) {
+            case TrialDays(int totalDays) -> {
+                Instant trialEndsAt = org.getCreatedAt().plus(Duration.ofDays(totalDays));
+                organisationRepository.updateTrialEndsAt(org.getId(), trialEndsAt);
+                org.setTrialEndsAt(trialEndsAt);
+            }
+        }
+        emailSignupRepository.markRedeemed(signup.getId(), org.getId());
+        log.info("Redeemed sign-up code {} (sign-up {}) for organisation {}", code, signup.getId(), org.getId());
     }
 
     // --- Guards ---

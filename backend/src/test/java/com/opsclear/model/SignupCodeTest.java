@@ -32,6 +32,12 @@ class SignupCodeTest {
     }
 
     @Test
+    @DisplayName("benefit_shouldGiveTrial_aThirtyDayTrialInTotal")
+    void benefit_shouldGiveTrial_aThirtyDayTrialInTotal() {
+        assertThat(SignupCode.TRIAL.benefit()).isEqualTo(new TrialDays(30));
+    }
+
+    @Test
     @DisplayName("fromValue_shouldMatchTheExactWireValue")
     void fromValue_shouldMatchTheExactWireValue() {
         assertThat(SignupList.fromValue("early-access")).contains(SignupList.EARLY_ACCESS);
