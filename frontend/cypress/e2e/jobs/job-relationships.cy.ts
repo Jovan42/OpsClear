@@ -17,7 +17,7 @@ import {
   uniqueSlug,
   tokenFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   createJobAs,
   createRelationshipAs,
@@ -250,7 +250,7 @@ describe('Job Relationships', () => {
   it('every relationships endpoint 403s without the JOB_RELATIONSHIPS add-on', () => {
     const email = uniqueEmail('no-addon');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'No Addon Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'No Addon Corp', uniqueSlug());
     createProjectAs(email, 'No Addon Project').then((projectId) => {
       createJobAs(email, projectId, { title: 'Job Alpha' }).then((jobA) => {
         tokenFor(email).then((token) => {

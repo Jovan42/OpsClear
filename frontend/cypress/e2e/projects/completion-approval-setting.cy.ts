@@ -1,13 +1,13 @@
 // JOB-288 (ADR-0052): the "Require approval to complete jobs" toggle in Project settings.
 // Uses cy.loginAs() per docs/dev/process/E2E.md. The toggle needs a usable APPROVALS
 // add-on to turn on, so the editable cases use an internal (all add-ons) org and the
-// locked case a plain subscription without add-ons.
+// locked case a paid subscription without add-ons.
 
 import {
   uniqueEmail,
   uniqueSlug,
   userIdFor,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createOrgWithFullAccess,
   createProjectAs,
   addMember,
@@ -68,7 +68,7 @@ describe('Project settings: completion approval toggle', () => {
     const memberEmail = uniqueEmail('gate-locked-member');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
     cy.createKeycloakUser(memberEmail, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'Lantern Corp', uniqueSlug()).then((orgId) =>
+    createPaidOrgWithoutAddons(email, 'Lantern Corp', uniqueSlug()).then((orgId) =>
       createProjectAs(email, 'Lantern Refit').then((projectId) =>
         userIdFor(memberEmail).then((memberId) => {
           addMember(orgId, email, memberId, 'MEMBER');

@@ -28,7 +28,7 @@ import {
   tokenFor,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   addMember,
   addProjectMember,
@@ -318,7 +318,7 @@ describe('Dashboard', () => {
   it('the DASHBOARD add-on off shows an upgrade card and never fetches', () => {
     const email = uniqueEmail('addon-and-error');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'Comet Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'Comet Corp', uniqueSlug());
     createProjectAs(email, 'Comet Dashboard Project').then((projectId) => {
       cy.intercept('GET', '**/api/projects/*/dashboard').as('dashboardFetch');
       cy.loginAs(email);

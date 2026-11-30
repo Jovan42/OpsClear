@@ -5,7 +5,7 @@
 // area's actual subject isn't billing (ADR-0049's own fixture-over-live-dependency
 // principle).
 
-import { API, uniqueEmail, uniqueSlug, tokenFor, createOrgWithFullAccess, createOrgWithSubscription } from '../../support/orgApi';
+import { API, uniqueEmail, uniqueSlug, tokenFor, createOrgWithFullAccess, createPaidOrgWithoutAddons } from '../../support/orgApi';
 
 function createKeyViaApi(email: string, name: string, expiresAt?: string) {
   return tokenFor(email).then((token) =>
@@ -253,9 +253,9 @@ describe('API Keys', () => {
   it('every API key endpoint is blocked without the API_KEYS add-on', () => {
     const email = uniqueEmail('noaddon');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    // A real (non-internal, no add-ons selected) subscription — enough to pass
-    // SubscriptionWall, not enough to unlock API_KEYS specifically.
-    createOrgWithSubscription(email, 'NoAddon Corp', uniqueSlug());
+    // A paid (non-internal, no add-ons bought) subscription: a trial org would get
+    // every add-on (ADR-0067), a paid one without API_KEYS doesn't.
+    createPaidOrgWithoutAddons(email, 'NoAddon Corp', uniqueSlug());
 
     tokenFor(email).then((token) => {
       cy.request({

@@ -20,7 +20,7 @@ import {
   tokenFor,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   addMember,
   addProjectMember,
@@ -576,7 +576,7 @@ describe('Job Templates — Project & Org-Level', () => {
   it('without the JOB_TEMPLATES add-on, list/create 403; the templates page shows an upgrade prompt instead of the "+ New Template" button', () => {
     const email = uniqueEmail('no-addon');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'Ember Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'Ember Corp', uniqueSlug());
     createProjectAs(email, 'Ember Template Project').then((projectId) => {
       tokenFor(email).then((token) => {
         cy.request({

@@ -21,7 +21,7 @@ import {
   tokenFor,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   addMember,
   addProjectMember,
@@ -272,7 +272,7 @@ describe('Job Types', () => {
   it('without the JOB_TYPES add-on, the list endpoint 403s and the UI shows an upgrade card instead of the list', () => {
     const email = uniqueEmail('no-addon');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'Comet Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'Comet Corp', uniqueSlug());
     createProjectAs(email, 'Comet Types Project').then((projectId) => {
       tokenFor(email).then((token) => {
         cy.request({

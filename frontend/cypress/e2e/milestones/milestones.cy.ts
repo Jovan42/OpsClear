@@ -11,7 +11,7 @@ import {
   tokenFor,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   addMember,
   addProjectMember,
@@ -286,7 +286,7 @@ describe('Milestones', () => {
 
     const noAddonEmail = uniqueEmail('no-addon');
     cy.createKeycloakUser(noAddonEmail, 'E2E', 'Tester');
-    createOrgWithSubscription(noAddonEmail, 'Comet No Addon Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(noAddonEmail, 'Comet No Addon Corp', uniqueSlug());
     createProjectAs(noAddonEmail, 'No Addon Milestone Project').then((projectId) => {
       tokenFor(noAddonEmail).then((token) => {
         cy.request({

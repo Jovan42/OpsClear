@@ -9,7 +9,7 @@ import {
   uniqueSlug,
   tokenFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   createJobAs,
   createNoteAs,
@@ -269,7 +269,7 @@ describe('Notes', () => {
   it('every notes endpoint 403s without the NOTES add-on', () => {
     const email = uniqueEmail('no-addon');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'No Addon Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'No Addon Corp', uniqueSlug());
     createProjectAs(email, 'No Addon Project').then((projectId) => {
       createJobAs(email, projectId, { title: 'Job' }).then((jobId) => {
         tokenFor(email).then((token) => {

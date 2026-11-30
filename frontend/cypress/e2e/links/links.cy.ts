@@ -21,7 +21,7 @@ import {
   tokenFor,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   createJobAs,
   addMember,
@@ -354,7 +354,7 @@ describe('Job & Project Links', () => {
   it('without the JOB_LINKS add-on: the API 403s, the job-detail Links section is fully hidden, and the project nav shows a locked teaser instead of the dropdown', () => {
     const email = uniqueEmail('no-links-addon');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'Sable Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'Sable Corp', uniqueSlug());
     createProjectAs(email, 'Sable Link Project').then((projectId) =>
       createJobAs(email, projectId, { title: 'Sable job' }).then((jobId) => {
         tokenFor(email).then((token) => {
