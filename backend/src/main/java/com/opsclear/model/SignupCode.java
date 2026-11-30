@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * The single map of sign-up codes and what each one gives (ADR-0066). Codes are public campaign codes, not secrets.
- * The benefit is applied at organisation creation by the redemption job (JOB-443), which adds its accessor.
+ * The benefit is applied at organisation creation ({@code OrganisationService.create}, JOB-443).
  */
 public enum SignupCode {
 
@@ -16,6 +16,10 @@ public enum SignupCode {
 
     SignupCode(SignupBenefit benefit) {
         this.benefit = benefit;
+    }
+
+    public SignupBenefit benefit() {
+        return benefit;
     }
 
     /** Trims and upper-cases the code; empty for a missing or unknown one. */

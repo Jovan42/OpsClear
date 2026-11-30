@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.opsclear.generated.jooq.Tables.EMAIL_SIGNUPS;
@@ -57,6 +58,29 @@ public class EmailSignupRepository {
                 .orderBy(EMAIL_SIGNUPS.CREATED_AT.desc(), EMAIL_SIGNUPS.ID.desc())
                 .fetch()
                 .map(this::toModel);
+    }
+
+    /**
+     * The oldest sign-up for this email (any case, any list) that has a code and hasn't been redeemed yet
+     * (ADR-0066, redeemed at organisation creation).
+     */
+    public Optional<EmailSignupModel> findOldestUnredeemedWithCode(String email) {
+        return dsl.selectFrom(EMAIL_SIGNUPS)
+                .where(DSL.lower(EMAIL_SIGNUPS.EMAIL).eq(DSL.lower(DSL.val(email))))
+                .and(EMAIL_SIGNUPS.CODE.isNotNull())
+                .and(EMAIL_SIGNUPS.REDEEMED_AT.isNull())
+                .orderBy(EMAIL_SIGNUPS.CREATED_AT.asc(), EMAIL_SIGNUPS.ID.asc())
+                .limit(1)
+                .fetchOptional()
+                .map(this::toModel);
+    }
+
+    public void markRedeemed(UUID id, UUID orgId) {
+        dsl.update(EMAIL_SIGNUPS)
+                .set(EMAIL_SIGNUPS.REDEEMED_AT, OffsetDateTime.now(ZoneOffset.UTC))
+                .set(EMAIL_SIGNUPS.REDEEMED_ORG_ID, orgId)
+                .where(EMAIL_SIGNUPS.ID.eq(id))
+                .execute();
     }
 
     /** @return true when a row was deleted */
