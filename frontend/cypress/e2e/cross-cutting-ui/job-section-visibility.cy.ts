@@ -10,7 +10,7 @@ import {
   uniqueSlug,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   createJobAs,
   addMember,
@@ -92,8 +92,8 @@ describe('Job section visibility per project', () => {
   it('a hidden section whose add-on the org lacks is left out of the locked upgrade row', () => {
     const ownerEmail = uniqueEmail('sections-locked');
     cy.createKeycloakUser(ownerEmail, 'E2E', 'Owner');
-    // A subscription with no add-ons: every optional section is locked
-    createOrgWithSubscription(ownerEmail, 'Basic Corp', uniqueSlug()).then(() =>
+    // A paid subscription with no add-ons: every optional section is locked
+    createPaidOrgWithoutAddons(ownerEmail, 'Basic Corp', uniqueSlug()).then(() =>
       createProjectAs(ownerEmail, 'Basic Project').then((projectId) =>
         createJobAs(ownerEmail, projectId, { title: 'Basic job' }).then((jobId) => {
           hideSections(ownerEmail, projectId, ['NOTES']);

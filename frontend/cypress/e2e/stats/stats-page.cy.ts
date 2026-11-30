@@ -14,7 +14,7 @@ import {
   uniqueSlug,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   addMember,
   addProjectMember,
@@ -149,7 +149,7 @@ describe('Stats page', () => {
   it('an org without the DASHBOARD add-on sees a locked Stats tab and an upgrade card, and never fetches', () => {
     const email = uniqueEmail('stats-locked');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'Meteor Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'Meteor Corp', uniqueSlug());
     createProjectAs(email, 'Meteor Stats Project').then((projectId) => {
       cy.intercept('GET', STATS_URL).as('statsFetch');
       cy.loginAs(email);

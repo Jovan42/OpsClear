@@ -30,7 +30,7 @@ import {
   tokenFor,
   userIdFor,
   createOrgAs,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createOrgWithFullAccess,
   createOrgWithAddonPastDue,
   createOrgWithStagedAddon,
@@ -115,7 +115,7 @@ describe('Subscription Selection — Picker UI [a]', () => {
   it('an org without an active add-on sees a full-page UpgradeCard on that feature\'s own page; with it staged-and-paid, sees the real content', () => {
     const ownerEmail = uniqueEmail('addon-locked-owner');
     cy.createKeycloakUser(ownerEmail, 'E2E', 'Tester');
-    createOrgWithSubscription(ownerEmail, 'Vega Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(ownerEmail, 'Vega Corp', uniqueSlug());
     createProjectAs(ownerEmail, 'Vega Project').then((projectId) => {
       cy.loginAs(ownerEmail);
       cy.visit(`/projects/${projectId}/milestones`);
@@ -326,25 +326,49 @@ describe('Subscription Selection — PUT .../subscription validation [b]', () =>
 });
 
 describe('Subscription Selection — feature-gating checks [b/c]', () => {
-  it('a staged-but-unpaid add-on still 403s a gated endpoint (JOB-200 regression guard: hasRealBilling() checked before hasAddon())', () => {
+  // JOB-457: since ADR-0067 an org without real billing is in a trial or locked, and
+  // with the lock-out switch off (as in CI) both get every add-on, so a staged add-on
+  // no longer shows up as a 403. The JOB-200 guard is now "a staged selection is never
+  // paid access": the org stays TRIAL, and once the trial ends it's LOCKED, not PAID,
+  // so the gated endpoint answers 402 with the switch on (OrgLockoutIntegrationTest
+  // covers that; CI can't turn the switch on for one test) and 200 with it off.
+  it('a staged-but-unpaid add-on is not paid access: the org stays TRIAL, then LOCKED once the trial ends (JOB-200 regression guard under ADR-0067)', () => {
     const email = uniqueEmail('staged-unpaid');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
     createOrgWithStagedAddon(email, 'Delta Corp', uniqueSlug(), 'MILESTONES').then(({ orgId }) => {
       getOrgSubscriptionAs(email, orgId).then((res) => {
         // Confirm the addon really is staged/"selected" from the subscription
-        // record's own point of view, so the 403 below can't be explained by the
+        // record's own point of view, so the state below can't be explained by the
         // selection simply not having landed.
         expect(res.body.addons.map((a: { key: string }) => a.key)).to.include('MILESTONES');
       });
 
       createProjectAs(email, 'Delta Project').then((projectId) => {
         tokenFor(email).then((token) => {
-          cy.request({
-            method: 'GET',
-            url: `${API}/api/projects/${projectId}/milestones`,
-            headers: { Authorization: `Bearer ${token}` },
-            failOnStatusCode: false,
-          }).its('status').should('eq', 403);
+          const getAccess = () =>
+            cy
+              .request({
+                method: 'GET',
+                url: `${API}/api/organisations/${orgId}`,
+                headers: { Authorization: `Bearer ${token}` },
+              })
+              .its('body.access');
+
+          getAccess().its('state').should('eq', 'TRIAL');
+
+          cy.task('queryDb', {
+            sql: "UPDATE organisations SET trial_ends_at = now() - interval '1 day' WHERE id = $1",
+            params: [orgId],
+          });
+          getAccess().then((access: { state: string; lockoutEnabled: boolean }) => {
+            expect(access.state).to.eq('LOCKED');
+            cy.request({
+              method: 'GET',
+              url: `${API}/api/projects/${projectId}/milestones`,
+              headers: { Authorization: `Bearer ${token}` },
+              failOnStatusCode: false,
+            }).its('status').should('eq', access.lockoutEnabled ? 402 : 200);
+          });
         });
       });
     });

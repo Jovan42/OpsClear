@@ -15,7 +15,7 @@ import {
   uniqueSlug,
   tokenFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   createJobAs,
   updateJobStatusAs,
@@ -127,7 +127,7 @@ describe('Job Status History', () => {
   it('without the JOB_STATUS_HISTORY add-on, the whole section is absent from the UI and the endpoint 403s directly', () => {
     const email = uniqueEmail('no-history-addon');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'No History Addon Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'No History Addon Corp', uniqueSlug());
     createProjectAs(email, 'No History Addon Project').then((projectId) => {
       createJobAs(email, projectId, { title: 'Job' }).then((jobId) => {
         cy.loginAs(email);

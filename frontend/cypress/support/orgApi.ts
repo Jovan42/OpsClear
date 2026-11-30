@@ -152,6 +152,17 @@ export function seedRealPaddleSubscription(orgId: string, status: 'ACTIVE' | 'PA
   });
 }
 
+/** JOB-457: creates an org for `email` that really lacks every add-on, for the
+ *  "without add-on X" tests. Since ADR-0067 a new org is in a trial (or locked, which
+ *  keeps every add-on while the lock-out switch is off, as in CI), and both get every
+ *  add-on. A paid org without the add-on is the only state that still gets 403, so this
+ *  stages a tier with no add-ons and seeds a real ACTIVE Paddle subscription on it. */
+export function createPaidOrgWithoutAddons(email: string, name: string, slug: string) {
+  return createOrgWithSubscription(email, name, slug).then((orgId) =>
+    seedRealPaddleSubscription(orgId, 'ACTIVE').then(() => orgId),
+  );
+}
+
 /** Creates an org for `email` with full (internal, all-add-ons) access — for specs
  *  in an add-on-gated feature area whose actual subject isn't billing itself. */
 export function createOrgWithFullAccess(email: string, name: string, slug: string) {
@@ -1116,9 +1127,10 @@ export function upsertSubscriptionAs(
 /** Creates an org for `email` with `addonKey` STAGED (selected via the free upsert)
  *  but never actually paid for — `paddle_subscription_id`/`subscription_status` stay
  *  null, so `hasRealBilling()` is false despite the addon showing as "selected".
- *  This is the exact scenario the JOB-200 gap-closure guards against: a direct API
- *  call bypassing the UI should still 403 on the gated endpoint. Returns the org id
- *  and the staged addon's own id (callers need both). */
+ *  This is the exact scenario the JOB-200 gap-closure guards against: a staged
+ *  selection alone is never paid access (since ADR-0067 the org stays in its trial,
+ *  or is locked once the trial ends). Returns the org id and the staged addon's own
+ *  id (callers need both). */
 export function createOrgWithStagedAddon(email: string, name: string, slug: string, addonKey: string) {
   return tokenFor(email).then((token) =>
     createOrgRequest(token, name, slug).then((body) => {

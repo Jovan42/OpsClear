@@ -28,7 +28,7 @@ import {
   tokenFor,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createOrgWithAddonPastDue,
   createProjectAs,
   createJobAs,
@@ -321,7 +321,7 @@ describe('Approvals Workflow + Queue', () => {
   it('the APPROVALS add-on off 403s every endpoint; a PAST_DUE org blocks writes but reads still succeed', () => {
     const noAddonEmail = uniqueEmail('no-addon');
     cy.createKeycloakUser(noAddonEmail, 'E2E', 'Tester');
-    createOrgWithSubscription(noAddonEmail, 'Willow Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(noAddonEmail, 'Willow Corp', uniqueSlug());
     createProjectAs(noAddonEmail, 'Willow Project').then((projectId) =>
       createJobAs(noAddonEmail, projectId, { title: 'No addon job' }).then((jobId) => {
         requestApprovalAs(noAddonEmail, projectId, jobId, 'Should be blocked').its('status').should('eq', 403);

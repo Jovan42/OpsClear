@@ -9,7 +9,7 @@ import {
   uniqueSlug,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   createJobAs,
   addMember,
@@ -78,8 +78,8 @@ describe('Project settings: Job screen section', () => {
   it('sections not in the plan show disabled with "Not in your plan" and clicking them saves nothing', () => {
     const email = uniqueEmail('jobscreen-plan');
     cy.createKeycloakUser(email, 'E2E', 'Owner');
-    // A plain subscription without add-ons: none of the five sections is in the plan
-    createOrgWithSubscription(email, 'Basic Corp', uniqueSlug()).then(() =>
+    // A paid subscription without add-ons: none of the five sections is in the plan
+    createPaidOrgWithoutAddons(email, 'Basic Corp', uniqueSlug()).then(() =>
       createProjectAs(email, 'Basic Project').then((projectId) => {
         cy.intercept('PATCH', `**/api/projects/${projectId}/settings`).as('saveSettings');
         cy.loginAs(email);

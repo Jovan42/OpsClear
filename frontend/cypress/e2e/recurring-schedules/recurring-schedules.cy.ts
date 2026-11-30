@@ -30,7 +30,7 @@ import {
   tokenFor,
   userIdFor,
   createOrgWithFullAccess,
-  createOrgWithSubscription,
+  createPaidOrgWithoutAddons,
   createProjectAs,
   addMember,
   addProjectMember,
@@ -651,7 +651,7 @@ describe('Recurring Schedules (+ Missed Runs + Cron Preview)', () => {
   it('the RECURRING_SCHEDULING add-on off 403s the API and hides the UI\'s create button', () => {
     const email = uniqueEmail('no-addon');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
-    createOrgWithSubscription(email, 'No Addon Corp', uniqueSlug());
+    createPaidOrgWithoutAddons(email, 'No Addon Corp', uniqueSlug());
     createProjectAs(email, 'No Addon Schedule Project').then((projectId) => {
       tokenFor(email).then((token) => {
         cy.request({
