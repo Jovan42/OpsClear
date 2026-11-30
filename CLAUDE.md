@@ -160,13 +160,21 @@ For OpsClear API work use `scripts/opsclear` (same doc), not raw curl.
 ## Demo Users
 
 All users share password `password123`. Run `./scripts/seed.sh` to wipe the local DB and populate it with
-realistic demo data: one internal organisation, **OpsClear Demo** (`DEM`), with every add-on, 3 projects, 23 jobs,
-notes, approvals and job relationships. Mobile App has the completion approval gate on, with one pending request.
+realistic demo data in three organisations:
 
-| Email | Org role | Project roles in seed data |
-|-------|----------|----------------------------|
-| `testuser@example.com` | owner | owner: Mobile App \| member: Infrastructure Upgrade |
-| `alice@example.com` | admin | owner: Website Redesign \| admin: Mobile App |
-| `bob@example.com` | admin | admin: Website Redesign \| owner: Infrastructure Upgrade |
-| `carol@example.com` | member | member: Website Redesign, Mobile App |
-| `dave@example.com` | member | member: Website Redesign, Infrastructure Upgrade |
+- **OpsClear Demo** (`DEM`): internal, with every add-on, 3 projects, 23 jobs, notes, approvals and job relationships.
+  Mobile App has the completion approval gate on, with one pending request.
+- **Harbor Plumbing** (`HBP`): in a free trial (ADR-0067), one project.
+- **Northwind Joinery** (`NWJ`): trial ended, so `LOCKED`, one project. With `OPSCLEAR_LOCKOUT_ENABLED=false` (the
+  default) it's reported locked but not blocked.
+
+| Email | Organisation | Org role | Project roles in seed data |
+|-------|--------------|----------|----------------------------|
+| `testuser@example.com` | DEM | owner | owner: Mobile App \| member: Infrastructure Upgrade |
+| `alice@example.com` | DEM | admin | owner: Website Redesign \| admin: Mobile App |
+| `bob@example.com` | DEM | admin | admin: Website Redesign \| owner: Infrastructure Upgrade |
+| `carol@example.com` | DEM | member | member: Website Redesign, Mobile App |
+| `dave@example.com` | DEM | member | member: Website Redesign, Infrastructure Upgrade |
+| `erin@example.com` | HBP | owner | owner: Riverside Apartments Repiping |
+| `frank@example.com` | NWJ | owner | owner: Oak Staircase for 7 Mill Lane |
+| `grace@example.com` | NWJ | member | none |
