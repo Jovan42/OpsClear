@@ -49,7 +49,6 @@ public class EmailService {
     static final String SERBIAN = "sr";
     static final String BUNDLE = "mail/messages";
 
-    private static final String CONTACT_US = "trial.contactUs";
     private static final Locale EN = Locale.ENGLISH;
     private static final Locale SR = Locale.forLanguageTag("sr-Latn");
     // The recipient's time zone is unknown, so dates show date and time with an explicit UTC
@@ -134,20 +133,22 @@ public class EmailService {
         String endsAt = dateFormat(locale).format(email.trialEndsAt().atZone(ZoneOffset.UTC));
         List<Paragraph> body = List.of(
                 new Paragraph("trialEnding.body", endsAt),
-                email.lockoutEnabled() ? new Paragraph("trialEnding.subscribe", null) : contactUs());
+                email.lockoutEnabled()
+                        ? new Paragraph("trialEnding.subscribe", null)
+                        : contact("trialEnding.contact"));
         sendTrial(email, locale, "trialEnding", body);
     }
 
     /**
-     * "Your trial has ended, your data is safe" to one owner (ADR-0067). While the lock-out is off it says the org
-     * keeps working instead of asking to subscribe. Failures are thrown, like {@link #sendTrialEnding}.
+     * "Your trial has ended, your data is safe" to one owner (ADR-0067). While the lock-out is off it says, neutrally,
+     * that the org keeps working, and ends with a question line instead of asking to subscribe. Failures are thrown,
+     * like {@link #sendTrialEnding}.
      */
     public void sendTrialEnded(TrialEmail email) {
         Locale locale = locale(email.language());
         List<Paragraph> body = email.lockoutEnabled()
                 ? List.of(new Paragraph("trialEnded.body", null), new Paragraph("trialEnded.subscribe", null))
-                : List.of(new Paragraph("trialEnded.body", null), new Paragraph("trialEnded.stillOpen", null),
-                        contactUs());
+                : List.of(new Paragraph("trialEnded.bodyOpen", null), contact("trialEnded.questions"));
         sendTrial(email, locale, "trialEnded", body);
     }
 
@@ -183,7 +184,7 @@ public class EmailService {
         for (int i = 0; i < body.size(); i++) {
             Paragraph p = body.get(i);
             // The only arguments are ours (a formatted date, the support address), so nothing needs escaping
-            Object arg = CONTACT_US.equals(p.key()) ? mailto(p.arg()) : p.arg();
+            Object arg = p.mailto() ? mailto(p.arg()) : p.arg();
             html.append("<p style=\"margin:0 0 ").append(i == body.size() - 1 ? "24px" : "16px").append(";\">")
                     .append(text(p.key(), locale, arg)).append("</p>");
         }
@@ -196,9 +197,12 @@ public class EmailService {
                 .toString();
     }
 
-    // "Reply to this email or write to <support> to keep going", used while the lock-out is off
-    private static Paragraph contactUs() {
-        return new Paragraph(CONTACT_US, ErrorMessages.SUPPORT_EMAIL);
+    // The contact line while the lock-out is off (ADR-0067 amendment). With a Reply-To, "reply to this email": the
+    // support footer right below already names the address. Without one, replies would go to the no-reply sender, so
+    // it names the support address instead.
+    private Paragraph contact(String key) {
+        return hasReplyTo() ? new Paragraph(key + ".reply", null)
+                : new Paragraph(key + ".write", ErrorMessages.SUPPORT_EMAIL, true);
     }
 
     private MimeMessage message(String to, String subject, String plainText, String html)
@@ -298,7 +302,11 @@ public class EmailService {
         return source;
     }
 
-    // One body paragraph of a trial email: a bundle key and its only argument, or null for none
-    private record Paragraph(String key, String arg) {
+    // One body paragraph of a trial email: a bundle key, its only argument (or null for none), and whether the
+    // argument is an address shown as a mailto: link in the HTML part
+    private record Paragraph(String key, String arg, boolean mailto) {
+        Paragraph(String key, String arg) {
+            this(key, arg, false);
+        }
     }
 }

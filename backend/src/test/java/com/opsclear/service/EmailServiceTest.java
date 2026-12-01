@@ -345,19 +345,43 @@ class EmailServiceTest {
     }
 
     @Test
-    @DisplayName("sendTrialEnding_shouldAskToContactSupport_whenLockoutIsOffInEnglish")
-    void sendTrialEnding_shouldAskToContactSupport_whenLockoutIsOffInEnglish() throws Exception {
+    @DisplayName("sendTrialEnding_shouldAskToWriteToSupport_whenLockoutIsOffWithoutReplyTo")
+    void sendTrialEnding_shouldAskToWriteToSupport_whenLockoutIsOffWithoutReplyTo() throws Exception {
         MimeMessage sent = sendTrial(true, trial("en", false));
 
         assertThat(textPart(sent, "text/plain"))
                 .contains("Your OpsClear trial ends on December 4, 2026, 10:15 UTC.\n\n"
-                        + "Reply to this email or write to support@opsclear.app to keep going.\n\n")
+                        + "Write to support@opsclear.app to keep going.\n\n")
+                .doesNotContain("Reply to this email")
                 .doesNotContain("Subscribe");
         assertThat(textPart(sent, "text/html"))
-                .contains("<p style=\"margin:0 0 24px;\">Reply to this email or write to <a href=\"mailto:"
-                        + "support@opsclear.app\" style=\"color:#059669;\">support@opsclear.app</a> to keep going.</p>")
+                .contains("<p style=\"margin:0 0 24px;\">Write to <a href=\"mailto:support@opsclear.app\""
+                        + " style=\"color:#059669;\">support@opsclear.app</a> to keep going.</p>")
                 .contains("border-radius:8px;\">View your plan</a>")
                 .doesNotContain("Subscribe");
+    }
+
+    @Test
+    @DisplayName("sendTrialEnding_shouldAskToReply_whenLockoutIsOffWithReplyTo")
+    void sendTrialEnding_shouldAskToReply_whenLockoutIsOffWithReplyTo() throws Exception {
+        emailService = service("https://app.example.com", SUPPORT);
+
+        MimeMessage sent = sendTrial(true, trial("en", false));
+
+        // One contact line in the body; the footer names the address
+        assertThat(textPart(sent, "text/plain")).isEqualTo("Hello,\n\n"
+                + "Your OpsClear trial ends on December 4, 2026, 10:15 UTC.\n\n"
+                + "Reply to this email to keep going.\n\n"
+                + "Or open this link:\nhttps://app.example.com/org/settings#billing\n\n"
+                + "Questions? Reply to this email or write to " + SUPPORT + "\n");
+        assertThat(textPart(sent, "text/html"))
+                .contains("<p style=\"margin:0 0 24px;\">Reply to this email to keep going.</p>")
+                .doesNotContain(ErrorMessages.SUPPORT_EMAIL);
+
+        MimeMessage sr = sendTrial(true, trial("sr", false));
+        assertThat(textPart(sr, "text/plain"))
+                .contains("ističe 4.12.2026. u 10:15 UTC.\n\n"
+                        + "Odgovorite na ovaj mejl da biste nastavili sa radom.\n\n");
     }
 
     @Test
@@ -381,7 +405,8 @@ class EmailServiceTest {
         MimeMessage off = sendTrial(true, trial("sr", false));
 
         assertThat(textPart(off, "text/plain"))
-                .contains("Odgovorite na ovaj mejl ili pišite na support@opsclear.app da biste nastavili sa radom.")
+                .contains("Pišite na support@opsclear.app da biste nastavili sa radom.")
+                .doesNotContain("Odgovorite")
                 .doesNotContain("Pretplatite se");
         assertThat(textPart(off, "text/html")).contains("border-radius:8px;\">Pogledajte svoj paket</a>");
     }
@@ -403,21 +428,41 @@ class EmailServiceTest {
     }
 
     @Test
-    @DisplayName("sendTrialEnded_shouldNotClaimAccessStops_whenLockoutIsOff")
-    void sendTrialEnded_shouldNotClaimAccessStops_whenLockoutIsOff() throws Exception {
+    @DisplayName("sendTrialEnded_shouldBeNeutral_whenLockoutIsOffWithoutReplyTo")
+    void sendTrialEnded_shouldBeNeutral_whenLockoutIsOffWithoutReplyTo() throws Exception {
         MimeMessage sent = sendTrial(false, trial("en", false));
 
         assertThat(textPart(sent, "text/plain")).isEqualTo("Hello,\n\n"
-                + "Your trial has ended. Your data is safe.\n\n"
-                + "Your organisation keeps working for now.\n\n"
-                + "Reply to this email or write to support@opsclear.app to keep going.\n\n"
+                + "Your trial has ended. Your organisation keeps working and your data is safe.\n\n"
+                + "Questions about your plan? Write to support@opsclear.app.\n\n"
                 + "Or open this link:\nhttps://app.example.com/org/settings#billing\n");
         assertThat(textPart(sent, "text/html"))
-                .contains("<p style=\"margin:0 0 16px;\">Your organisation keeps working for now.</p>"
-                        + "<p style=\"margin:0 0 24px;\">Reply to this email or write to <a href=\"mailto:")
+                .contains("<p style=\"margin:0 0 16px;\">Your trial has ended. Your organisation keeps working and"
+                        + " your data is safe.</p><p style=\"margin:0 0 24px;\">Questions about your plan? Write to"
+                        + " <a href=\"mailto:support@opsclear.app\" style=\"color:#059669;\">"
+                        + "support@opsclear.app</a>.</p>")
                 .contains("border-radius:8px;\">View your plan</a>")
+                .doesNotContain("for now")
+                .doesNotContain("keep going")
                 .doesNotContain("get back in")
                 .doesNotContain("Subscribe");
+    }
+
+    @Test
+    @DisplayName("sendTrialEnded_shouldAskToReply_whenLockoutIsOffWithReplyTo")
+    void sendTrialEnded_shouldAskToReply_whenLockoutIsOffWithReplyTo() throws Exception {
+        emailService = service("https://app.example.com", SUPPORT);
+
+        MimeMessage sent = sendTrial(false, trial("en", false));
+
+        assertThat(textPart(sent, "text/plain")).isEqualTo("Hello,\n\n"
+                + "Your trial has ended. Your organisation keeps working and your data is safe.\n\n"
+                + "Questions about your plan? Reply to this email.\n\n"
+                + "Or open this link:\nhttps://app.example.com/org/settings#billing\n\n"
+                + "Questions? Reply to this email or write to " + SUPPORT + "\n");
+        assertThat(textPart(sent, "text/html"))
+                .contains("<p style=\"margin:0 0 24px;\">Questions about your plan? Reply to this email.</p>")
+                .doesNotContain(ErrorMessages.SUPPORT_EMAIL);
     }
 
     @Test
@@ -427,13 +472,14 @@ class EmailServiceTest {
         assertThat(on.getSubject()).isEqualTo("Probni period organizacije Acme Corp na OpsClear-u je istekao");
         assertThat(textPart(on, "text/plain"))
                 .contains("Vaš probni period je istekao. Vaši podaci su bezbedni.\n\n"
-                        + "Pretplatite se da biste nastavili sa radom.\n\n");
+                        + "Pretplatite se da biste ponovo pristupili.\n\n");
 
         MimeMessage off = sendTrial(false, trial("sr", false));
         assertThat(textPart(off, "text/plain"))
-                .contains("Vaš probni period je istekao. Vaši podaci su bezbedni.\n\n"
-                        + "Vaša organizacija za sada nastavlja da radi.\n\n"
-                        + "Odgovorite na ovaj mejl ili pišite na support@opsclear.app da biste nastavili sa radom.")
+                .contains("Vaš probni period je istekao. Vaša organizacija nastavlja da radi i vaši podaci su"
+                        + " bezbedni.\n\nImate pitanje o paketu? Pišite na support@opsclear.app.\n\n")
+                .doesNotContain("za sada")
+                .doesNotContain("nastavili sa radom")
                 .doesNotContain("Pretplatite se");
         assertThat(textPart(off, "text/html")).contains("Pogledajte svoj paket</a>");
     }
@@ -465,6 +511,7 @@ class EmailServiceTest {
 
         MimeMessage ended = sendTrial(false, trial("sr", false));
         assertThat(textPart(ended, "text/plain"))
+                .contains("Imate pitanje o paketu? Odgovorite na ovaj mejl.\n\n")
                 .endsWith("\n\nImate pitanje? Odgovorite na ovaj mejl ili pišite na " + SUPPORT + "\n");
         assertThat(textPart(ended, "text/html")).contains("Imate pitanje? Odgovorite na ovaj mejl ili pišite na");
     }

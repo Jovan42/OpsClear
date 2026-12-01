@@ -50,9 +50,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("TrialEmailJob (ADR-0067), lock-out switch off")
 class TrialEmailJobIntegrationTest {
 
-    private static final String CONTACT_EN = "Reply to this email or write to support@opsclear.app to keep going.";
-    private static final String CONTACT_SR =
-            "Odgovorite na ovaj mejl ili pišite na support@opsclear.app da biste nastavili sa radom.";
+    // No reply-to in the test profile, so the contact lines name the support address instead of "reply"
+    private static final String CONTACT_EN = "Write to support@opsclear.app to keep going.";
+    private static final String CONTACT_SR = "Pišite na support@opsclear.app da biste nastavili sa radom.";
 
     // In-memory SMTP on the test profile's spring.mail.port (3025), fresh for every test
     @RegisterExtension
@@ -116,7 +116,7 @@ class TrialEmailJobIntegrationTest {
     }
 
     @Test
-    @DisplayName("Ended: the owner gets it once, saying the data is safe and the org keeps working, no Subscribe")
+    @DisplayName("Ended: the owner gets it once, neutral: the org keeps working, the data is safe, no Subscribe")
     void ended_shouldEmailOwnerOnceWithoutClaimingAccessStops() throws Exception {
         UUID orgId = org("Acme", "ACM", now.minus(Duration.ofDays(1)));
         member(orgId, "ana@example.com", OrganisationRole.OWNER, "en");
@@ -128,8 +128,11 @@ class TrialEmailJobIntegrationTest {
         MimeMessage email = received(1).get("ana@example.com");
         assertThat(email.getSubject()).isEqualTo("Your OpsClear trial for Acme has ended");
         assertThat(part(email, "text/plain"))
-                .contains("Your trial has ended. Your data is safe.\n\nYour organisation keeps working for now.\n\n"
-                        + CONTACT_EN)
+                .contains("Your trial has ended. Your organisation keeps working and your data is safe.\n\n"
+                        + "Questions about your plan? Write to support@opsclear.app.\n\n")
+                .doesNotContain("Reply to this email")
+                .doesNotContain("for now")
+                .doesNotContain("keep going")
                 .doesNotContain("Subscribe")
                 .doesNotContain("get back in");
         assertThat(endedSentAt(orgId)).isEqualTo(now);
@@ -149,8 +152,9 @@ class TrialEmailJobIntegrationTest {
         MimeMessage email = received(1).get("ana@example.com");
         assertThat(email.getSubject()).isEqualTo("Probni period organizacije Acme na OpsClear-u je istekao");
         assertThat(part(email, "text/plain"))
-                .contains("Vaša organizacija za sada nastavlja da radi.")
-                .contains(CONTACT_SR);
+                .contains("Vaš probni period je istekao. Vaša organizacija nastavlja da radi i vaši podaci su"
+                        + " bezbedni.\n\nImate pitanje o paketu? Pišite na support@opsclear.app.\n\n")
+                .doesNotContain("za sada");
     }
 
     @Test

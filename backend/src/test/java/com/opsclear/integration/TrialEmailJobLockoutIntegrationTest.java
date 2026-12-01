@@ -34,8 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
-        "opsclear.lockout.enabled=true",
-        "opsclear.mail.reply-to=" + TrialEmailJobLockoutIntegrationTest.SUPPORT})
+    "opsclear.lockout.enabled=true",
+    "opsclear.mail.reply-to=" + TrialEmailJobLockoutIntegrationTest.SUPPORT})
 @DisplayName("TrialEmailJob (ADR-0067), lock-out switch on")
 class TrialEmailJobLockoutIntegrationTest {
 
