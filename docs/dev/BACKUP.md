@@ -312,12 +312,16 @@ done
 # 3. Compare with the live databases. Live counts can be a little higher (the dump is up to a day
 #    old); anything lower is a problem.
 cnt() { $PSQL -d "$1" -Atc "select count(*) from $2"; }
+# Each count is assigned first: set -e ignores a failure inside echo's arguments.
 for t in organisations users projects jobs notes; do
-  echo "$t live=$(cnt opsclear $t) restored=$(cnt opsclear_restore_test $t)"
+  live=$(cnt opsclear $t); restored=$(cnt opsclear_restore_test $t)
+  echo "$t live=$live restored=$restored"
 done
-echo "user_entity live=$(cnt keycloak user_entity) restored=$(cnt keycloak_restore_test user_entity)"
+live=$(cnt keycloak user_entity); restored=$(cnt keycloak_restore_test user_entity)
+echo "user_entity live=$live restored=$restored"
 fw="select max(version::int) from flyway_schema_history where success"
-echo "flyway live=$($PSQL -d opsclear -Atc "$fw") restored=$($PSQL -d opsclear_restore_test -Atc "$fw")"
+live=$($PSQL -d opsclear -Atc "$fw"); restored=$($PSQL -d opsclear_restore_test -Atc "$fw")
+echo "flyway live=$live restored=$restored"
 
 # 4. Drop the scratch databases and the downloaded dumps (they hold all customer data).
 $PSQL -d postgres -c "DROP DATABASE opsclear_restore_test" -c "DROP DATABASE keycloak_restore_test"
