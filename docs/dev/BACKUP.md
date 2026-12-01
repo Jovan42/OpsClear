@@ -115,7 +115,7 @@ don't leave it empty in production.
 
    Check it ran the next morning: `tail /root/opsclear-backup.log`. The log grows slowly; trim it
    now and then.
-9. **Prod restore test** (below), then fill in the test record at the bottom.
+9. **Prod restore test** ("Restore test of the latest R2 dumps", below), then fill in the test record at the bottom.
 
 ## Where the keys are
 
@@ -239,7 +239,7 @@ $P -c "DROP DATABASE ${DB}_pre_restore"
 rm -rf ~/restore
 ```
 
-### Restore into a throwaway container (the test, no risk to prod)
+### Try a dump in a throwaway container (off prod, no risk)
 
 With the dumps downloaded to `~/restore` as above:
 
@@ -254,14 +254,22 @@ docker stop restore-test
 rm -rf ~/restore
 ```
 
-## Restore test
+## Restore test of the latest R2 dumps (prod)
 
 Repeatable, on the droplet in `/root/OpsClear`, in **bash**. It restores into scratch databases
-next to the live ones, so prod is untouched. Check `df -h /` first: you need room for both dumps
-restored. It takes a few minutes.
+next to the live ones, so prod data is untouched. `pg_restore` is IO-heavy on the prod Postgres, so
+run it at a quiet hour (not around 03:15, when the backup runs). Check `df -h /` first: you need
+room for both dumps restored. It takes a few minutes.
+
+The block runs in a subshell with `set -e`, so any failed step (download, restore, count) stops it
+with a non-zero exit **before** counts are printed or anything is dropped. A failed run leaves the
+scratch databases and `~/restore` in place to look at. The next run drops old scratch databases
+first (`DROP DATABASE IF EXISTS`), so a leftover can never be compared by mistake.
 
 ```sh
 cd /root/OpsClear
+(
+set -euo pipefail
 START=$(date +%s)
 set -a; . ./.env.prod; set +a
 export AWS_ACCESS_KEY_ID=$BACKUP_S3_ACCESS_KEY AWS_SECRET_ACCESS_KEY=$BACKUP_S3_SECRET_KEY
@@ -272,37 +280,46 @@ aws() { docker run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
   amazon/aws-cli:2.42.3 --endpoint-url "$BACKUP_S3_ENDPOINT" "$@"; }
 C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
 PSQL="$C exec -T postgres psql -U opsclear -v ON_ERROR_STOP=1"
-mkdir -p ~/restore
+rm -rf ~/restore; mkdir -p ~/restore
 
-# 1. Download the latest dump of each database (the name sorts by timestamp).
-for db in opsclear keycloak; do
-  f=$(aws s3 ls s3://$BACKUP_S3_BUCKET/db/ | awk '{print $4}' | grep "^$db-" | sort | tail -n 1)
-  echo "$db: $f"; aws s3 cp "s3://$BACKUP_S3_BUCKET/db/$f" /data/
-done
+# 0. Drop leftover scratch databases from an earlier run.
+$PSQL -d postgres -c "DROP DATABASE IF EXISTS opsclear_restore_test" \
+  -c "DROP DATABASE IF EXISTS keycloak_restore_test"
+
+# 1. Pick the newest timestamp that has BOTH dumps (same night), then download that pair.
+names=$(aws s3 ls s3://$BACKUP_S3_BUCKET/db/ | awk '{print $4}')
+TS=$(comm -12 <(grep '^opsclear-' <<<"$names" | sed 's/^opsclear-//' | sort) \
+              <(grep '^keycloak-' <<<"$names" | sed 's/^keycloak-//' | sort) | tail -n 1)
+[ -n "$TS" ] || { echo "FAILED: no opsclear/keycloak dump pair with the same timestamp"; exit 1; }
+for db in opsclear keycloak; do aws s3 cp "s3://$BACKUP_S3_BUCKET/db/$db-$TS" /data/; done
 ls -l ~/restore
 
-# 2. Restore into scratch databases.
+# 2. Restore into scratch databases (--exit-on-error: a failed restore stops the test).
 for db in opsclear keycloak; do
-  f=$(ls ~/restore | grep "^$db-" | sort | tail -n 1)
-  $PSQL -d postgres -c "CREATE DATABASE ${db}_restore_test" \
-  && $C exec -T postgres pg_restore -U opsclear -d ${db}_restore_test --no-owner --exit-on-error < ~/restore/$f
+  $PSQL -d postgres -c "CREATE DATABASE ${db}_restore_test"
+  $C exec -T postgres pg_restore -U opsclear -d ${db}_restore_test --no-owner --exit-on-error \
+    < ~/restore/$db-$TS || { echo "FAILED: restore of $db-$TS"; exit 1; }
 done
 
-# 3. Compare row counts with the live databases. The live counts can be a little higher: they
-#    moved on since the dump (the nightly dump is up to a day old). Anything lower is a problem.
+# 3. Compare with the live databases. Live counts can be a little higher (the dump is up to a day
+#    old); anything lower is a problem.
+cnt() { $PSQL -d "$1" -Atc "select count(*) from $2"; }
 for t in organisations users projects jobs notes; do
-  echo "$t live=$($PSQL -d opsclear -Atc "select count(*) from $t") restored=$($PSQL -d opsclear_restore_test -Atc "select count(*) from $t")"
+  echo "$t live=$(cnt opsclear $t) restored=$(cnt opsclear_restore_test $t)"
 done
-echo "user_entity live=$($PSQL -d keycloak -Atc 'select count(*) from user_entity') restored=$($PSQL -d keycloak_restore_test -Atc 'select count(*) from user_entity')"
-$PSQL -d opsclear_restore_test -Atc "select max(version::int) from flyway_schema_history where success"
+echo "user_entity live=$(cnt keycloak user_entity) restored=$(cnt keycloak_restore_test user_entity)"
+fw="select max(version::int) from flyway_schema_history where success"
+echo "flyway live=$($PSQL -d opsclear -Atc "$fw") restored=$($PSQL -d opsclear_restore_test -Atc "$fw")"
 
 # 4. Drop the scratch databases and the downloaded dumps (they hold all customer data).
 $PSQL -d postgres -c "DROP DATABASE opsclear_restore_test" -c "DROP DATABASE keycloak_restore_test"
 rm -rf ~/restore
-echo "took $(( $(date +%s) - START )) s"
+echo "OK, dumps $TS, took $(( $(date +%s) - START )) s"
+)
 ```
 
-5. Add a row to the log below: date, dump names, sizes (from `ls -l`), duration, result.
+If the last line is not `OK, ...`, the test failed: read the message above it. Then add a row to
+the log below: date, dump names (the timestamp), sizes (from the `ls -l` output), duration, result.
 
 ## Rebuild from a Droplet Backup
 
@@ -341,11 +358,11 @@ Use this when the server itself is lost or broken.
    `.github/workflows/deploy.yml`.
 7. Confirm the cron entry exists (`sudo crontab -l`) and run `scripts/backup-db.sh` once.
 
-## Restore tests
+## Restore test log
 
 Fill in a row after every real test (do one after setup, then about every 6 months).
 
-| Date | Tested by | Source (dump timestamp) | Result |
-|---|---|---|---|
-| 2026-11-25 | JOB-421 (local only: dev database, local S3-compatible store, throwaway postgres:16) | opsclear and keycloak dumps | OK: Flyway 44 = 44, 1649 jobs = 1649, 312 users = 312 |
-| _fill in_ | | _latest prod dumps from R2: dump names, sizes, duration_ | _prod restore test, JOB-436 DoD_ |
+| Date | Tested by | Dumps | Size | Duration | Result |
+|---|---|---|---|---|---|
+| 2026-11-25 | JOB-421 (local only: dev database, local S3-compatible store, throwaway postgres:16) | opsclear and keycloak dumps | n/a | n/a | OK: Flyway 44 = 44, 1649 jobs = 1649, 312 users = 312 |
+| _fill in_ | | _latest prod dumps from R2 (timestamp)_ | | | _prod restore test, JOB-436 DoD_ |
