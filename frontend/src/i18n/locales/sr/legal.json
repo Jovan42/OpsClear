@@ -58,7 +58,7 @@
       {
         "heading": "8. Zaključavanje posle probnog perioda ili neplaćanja",
         "paragraphs": [
-          "Zaključavanje važi tek kada plaćeni paketi budu dostupni. Do tada organizacija kojoj je istekao probni period nastavlja da radi. Pre nego što plaćeni paketi budu dostupni, poslaćemo vlasnicima email i dati najmanje 14 dana da se pretplate.",
+          "Zaključavanje važi tek kada plaćeni paketi budu dostupni. Do tada organizacija kojoj je istekao probni period nastavlja da radi. Kada plaćeni paketi postanu dostupni, poslaćemo vlasnicima email i dati najmanje 14 dana da se pretplate pre nego što se ijedna organizacija zaključa.",
           "Posle toga, kada probni period istekne bez pretplate, ili se plaćena pretplata otkaže i njen period istekne, organizacija se zaključava: članovi više ne mogu da koriste aplikaciju dok se vlasnik ne pretplati. Zaključavanje ne briše nikakve podatke, a pretplata otključava organizaciju sa svim njenim sadržajem."
         ]
       },

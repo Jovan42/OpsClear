@@ -58,7 +58,7 @@
       {
         "heading": "8. Lock-out after the trial or non-payment",
         "paragraphs": [
-          "Lock-out applies only once paid plans are available. Until then, an organisation whose trial has ended keeps working. Before paid plans open, we will email owners and give at least 14 days to subscribe.",
+          "Lock-out applies only once paid plans are available. Until then, an organisation whose trial has ended keeps working. When paid plans open, we will email owners and give at least 14 days to subscribe before any organisation is locked.",
           "After that, when the trial ends without a subscription, or a paid subscription is cancelled and its period runs out, the organisation is locked: members can no longer use the app until the owner subscribes. Locking doesn't delete any data, and subscribing unlocks the organisation with everything in it."
         ]
       },

@@ -4,6 +4,7 @@ import srLegal from '../../i18n/locales/sr/legal.json';
 /**
  * JOB-450: set to true only after the developer has reviewed the final English and Serbian texts.
  * Filling in every [[PLACEHOLDER]] isn't enough on its own: both are needed before the pages go live.
+ * The scan only spots well-formed `[[...]]`; a broken one (`[NAME]]`) left by a hand edit is for that review to catch.
  */
 export const LEGAL_TEXT_REVIEWED = false;
 
