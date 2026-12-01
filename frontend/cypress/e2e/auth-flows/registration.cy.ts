@@ -21,6 +21,12 @@ describe('Registration', () => {
     cy.contains('Log in').click();
     cy.origin('http://localhost:8180', { args: { email } }, ({ email }) => {
       cy.contains('a', 'Register').click();
+      // JOB-450: the consent line from register.ftl links to the app's Terms and Privacy Policy.
+      cy.get('#kc-legal-consent')
+        .should('be.visible')
+        .and('contain.text', 'By creating an account you agree to the Terms of Service and the Privacy Policy');
+      cy.get('#kc-legal-consent').contains('a', 'Terms of Service').should('have.attr', 'href').and('match', /\/terms$/);
+      cy.get('#kc-legal-consent').contains('a', 'Privacy Policy').should('have.attr', 'href').and('match', /\/privacy$/);
       cy.get('#email').type(email);
       cy.get('#password').type('password123');
       cy.get('#password-confirm').type('password123');
