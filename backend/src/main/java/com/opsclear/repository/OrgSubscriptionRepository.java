@@ -3,7 +3,9 @@ package com.opsclear.repository;
 import com.opsclear.generated.jooq.tables.records.OrgSubscriptionsRecord;
 import com.opsclear.model.OrgSubscriptionModel;
 import lombok.RequiredArgsConstructor;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -33,12 +35,25 @@ public class OrgSubscriptionRepository {
                 .map(this::toModel);
     }
 
+    // JOB-459: row lock held until the caller's transaction ends. The webhook takes it before it reads the
+    // pending downgrade, and a downgrade request takes it before calling Paddle, so a webhook for the downgrade
+    // waits until the pending fields are committed instead of syncing Paddle's lower items as the active plan.
+    public Optional<OrgSubscriptionModel> findByOrgIdForUpdate(UUID orgId) {
+        return dsl.selectFrom(ORG_SUBSCRIPTIONS)
+                .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))
+                .forUpdate()
+                .fetchOptional()
+                .map(this::toModel);
+    }
+
     // Atomic on org_id (JOB-397): right after checkout the Paddle webhook can create
     // the row between the caller's findByOrgId and this insert. On conflict only the
     // columns this write owns (tier, cycle, add-ons) change, same as update(); the
     // webhook-synced Paddle id and status are left alone.
-    public OrgSubscriptionModel create(UUID orgId, UUID tierId, String billingCycle, Set<UUID> addonIds) {
-        UUID subscriptionId = dsl.insertInto(ORG_SUBSCRIPTIONS)
+    // JOB-459: a row the webhook created with real billing owns its plan (synced from Paddle's items), so the
+    // conflict update is skipped and this returns empty; the caller decides what that means.
+    public Optional<OrgSubscriptionModel> create(UUID orgId, UUID tierId, String billingCycle, Set<UUID> addonIds) {
+        Optional<UUID> subscriptionId = dsl.insertInto(ORG_SUBSCRIPTIONS)
                 .set(ORG_SUBSCRIPTIONS.ORG_ID, orgId)
                 .set(ORG_SUBSCRIPTIONS.TIER_ID, tierId)
                 .set(ORG_SUBSCRIPTIONS.BILLING_CYCLE, billingCycle)
@@ -49,12 +64,16 @@ public class OrgSubscriptionRepository {
                 .set(ORG_SUBSCRIPTIONS.TIER_ID, tierId)
                 .set(ORG_SUBSCRIPTIONS.BILLING_CYCLE, billingCycle)
                 .set(ORG_SUBSCRIPTIONS.UPDATED_AT, LocalDateTime.now(ZoneOffset.UTC))
+                .where(DSL.not(realBilling()))
                 .returning(ORG_SUBSCRIPTIONS.ID)
-                .fetchSingle()
-                .getId();
+                .fetchOptional()
+                .map(OrgSubscriptionsRecord::getId);
+        if (subscriptionId.isEmpty()) {
+            return Optional.empty();
+        }
 
-        replaceAddons(subscriptionId, addonIds);
-        return findByOrgId(orgId).orElseThrow();
+        replaceAddons(subscriptionId.get(), addonIds);
+        return findByOrgId(orgId);
     }
 
     public OrgSubscriptionModel update(
@@ -202,6 +221,19 @@ public class OrgSubscriptionRepository {
                 .execute();
     }
 
+    // JOB-459: the plan Paddle actually bills, resolved by the caller from the webhook's item price ids. Called
+    // in the same transaction as updateFromPaddleWebhook. A plain overwrite, so a redelivered event gives the
+    // same state.
+    public void updatePlanFromPaddleWebhook(UUID subscriptionId, UUID tierId, String billingCycle, Set<UUID> addonIds) {
+        dsl.update(ORG_SUBSCRIPTIONS)
+                .set(ORG_SUBSCRIPTIONS.TIER_ID, tierId)
+                .set(ORG_SUBSCRIPTIONS.BILLING_CYCLE, billingCycle)
+                .set(ORG_SUBSCRIPTIONS.UPDATED_AT, LocalDateTime.now(ZoneOffset.UTC))
+                .where(ORG_SUBSCRIPTIONS.ID.eq(subscriptionId))
+                .execute();
+        replaceAddons(subscriptionId, addonIds);
+    }
+
     // Empty when there's no subscription row at all, or when subscription_status is
     // itself null (org hasn't completed its first Paddle checkout yet) — both cases
     // are treated identically by callers as "no restriction applies".
@@ -228,9 +260,13 @@ public class OrgSubscriptionRepository {
                 dsl.selectOne()
                         .from(ORG_SUBSCRIPTIONS)
                         .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))
-                        .and(ORG_SUBSCRIPTIONS.PADDLE_SUBSCRIPTION_ID.isNotNull())
-                        .and(ORG_SUBSCRIPTIONS.SUBSCRIPTION_STATUS.isNotNull())
-                        .and(ORG_SUBSCRIPTIONS.SUBSCRIPTION_STATUS.ne("CANCELED")));
+                        .and(realBilling()));
+    }
+
+    private static Condition realBilling() {
+        return ORG_SUBSCRIPTIONS.PADDLE_SUBSCRIPTION_ID.isNotNull()
+                .and(ORG_SUBSCRIPTIONS.SUBSCRIPTION_STATUS.isNotNull())
+                .and(ORG_SUBSCRIPTIONS.SUBSCRIPTION_STATUS.ne("CANCELED"));
     }
 
     public boolean hasAddon(UUID orgId, String addonKey) {

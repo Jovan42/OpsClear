@@ -108,7 +108,9 @@ public class PaddleSubscriptionService {
     public PaddleSubscription updateSubscriptionItems(
             UUID orgId, UUID requesterId, UpdatePaddleSubscriptionRequest request) {
         requireOwner(orgId, requesterId);
-        OrgSubscriptionModel subscription = requireSubscriptionRecord(orgId);
+        // JOB-459: row lock, so this change's webhook waits for the pending downgrade below (PaddleWebhookService).
+        OrgSubscriptionModel subscription = orgSubscriptionRepository.findByOrgIdForUpdate(orgId)
+                .orElseThrow(() -> new NotFoundException(ErrorMessages.Paddle.NO_SUBSCRIPTION_RECORD));
         requireNotInternal(subscription);
         requirePaddleSubscriptionExists(subscription);
         SubscriptionTierModel newTier = requireTier(request.getTierId());
