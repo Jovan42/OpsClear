@@ -34,7 +34,7 @@ import java.util.UUID;
 
 import static com.opsclear.generated.jooq.Tables.ORG_SUBSCRIPTIONS;
 import static org.assertj.core.api.Assertions.assertThat;
-
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -291,7 +291,7 @@ class SubscriptionIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("tierId", tierId, "billingCycle", "MONTHLY"))))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("members")));
+                .andExpect(jsonPath("$.message").value(containsString("members")));
     }
 
     @Test
@@ -312,7 +312,7 @@ class SubscriptionIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("tierId", tierId, "billingCycle", "MONTHLY"))))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("active projects")));
+                .andExpect(jsonPath("$.message").value(containsString("active projects")));
     }
 
     @Test
@@ -370,6 +370,7 @@ class SubscriptionIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("tierId", unlimitedTierId, "billingCycle", "MONTHLY"))))
                 .andExpect(status().isOk());
     }
+
     // ─── Real billing (JOB-458, ADR-0044) ─────────────────────────────────────
 
     @Test
@@ -380,7 +381,7 @@ class SubscriptionIntegrationTest {
 
         putSubscription(higherTierId(), "MONTHLY", allAvailableAddonIds())
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Paddle")));
+                .andExpect(jsonPath("$.message").value(containsString("Paddle")));
 
         assertSubscriptionUnchanged(tierId, "MONTHLY", Set.of());
         mockMvc.perform(get(ApiPaths.API_KEYS)

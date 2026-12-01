@@ -2,6 +2,8 @@ package com.opsclear.service;
 
 import com.opsclear.dto.OrgSubscriptionResponse;
 import com.opsclear.dto.UpsertSubscriptionRequest;
+import com.opsclear.exception.ConflictException;
+import com.opsclear.exception.ErrorMessages;
 import com.opsclear.exception.ForbiddenException;
 import com.opsclear.exception.NotFoundException;
 import com.opsclear.model.OrgSubscriptionModel;
@@ -310,6 +312,106 @@ class SubscriptionServiceTest {
         verify(subscriptionRepository).create(orgId, tierId, "MONTHLY", new HashSet<>(List.of(addonId)));
     }
 
+    // ─── upsertSubscription — real billing (JOB-458) ──────────────────────────
+
+    @Test
+    @DisplayName("upsertSubscription_shouldThrowConflict_andWriteNothing_whenPaidOrgChangesTier")
+    void upsertSubscription_shouldThrowConflict_andWriteNothing_whenPaidOrgChangesTier() {
+        UUID otherTierId = UUID.randomUUID();
+        SubscriptionTierModel otherTier = SubscriptionTierModel.builder()
+                .id(otherTierId).maxMembers(50).maxProjects(null)
+                .priceMonthly(27900).priceAnnual(23250).currency("RSD").displayOrder(35).build();
+        givenOwnerWithBilledSubscription(paidSubscription("ACTIVE", List.of()));
+        when(tierRepository.findById(otherTierId)).thenReturn(Optional.of(otherTier));
+        var req = new UpsertSubscriptionRequest(otherTierId, "MONTHLY", null);
+
+        assertThatThrownBy(() -> service.upsertSubscription(orgId, userId, req))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage(ErrorMessages.Paddle.PAID_PLAN_CHANGE_NEEDS_PADDLE);
+
+        verifyNothingWritten();
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldThrowConflict_andWriteNothing_whenPaidOrgChangesAddons")
+    void upsertSubscription_shouldThrowConflict_andWriteNothing_whenPaidOrgChangesAddons() {
+        givenOwnerWithBilledSubscription(paidSubscription("ACTIVE", List.of()));
+        when(tierRepository.findById(tierId)).thenReturn(Optional.of(tier));
+        var req = new UpsertSubscriptionRequest(tierId, "MONTHLY", List.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> service.upsertSubscription(orgId, userId, req))
+                .isInstanceOf(ConflictException.class);
+
+        verifyNothingWritten();
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldThrowConflict_andWriteNothing_whenPastDueOrgChangesBillingCycle")
+    void upsertSubscription_shouldThrowConflict_andWriteNothing_whenPastDueOrgChangesBillingCycle() {
+        givenOwnerWithBilledSubscription(paidSubscription("PAST_DUE", List.of()));
+        when(tierRepository.findById(tierId)).thenReturn(Optional.of(tier));
+        var req = request("ANNUAL");
+
+        assertThatThrownBy(() -> service.upsertSubscription(orgId, userId, req))
+                .isInstanceOf(ConflictException.class);
+
+        verifyNothingWritten();
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturnCurrentPlan_andWriteNothing_whenPaidOrgSendsItsCurrentPlan")
+    void upsertSubscription_shouldReturnCurrentPlan_andWriteNothing_whenPaidOrgSendsItsCurrentPlan() {
+        UUID addonId = UUID.randomUUID();
+        OrgSubscriptionModel paid = paidSubscription("ACTIVE", List.of(addonId));
+        givenOwnerWithBilledSubscription(paid);
+        when(tierRepository.findById(tierId)).thenReturn(Optional.of(tier));
+        when(addonRepository.findByIds(any())).thenReturn(List.of());
+
+        OrgSubscriptionResponse response = service.upsertSubscription(
+                orgId, userId, new UpsertSubscriptionRequest(tierId, "MONTHLY", List.of(addonId)));
+
+        assertThat(response.getId()).isEqualTo(paid.getId());
+        verifyNothingWritten();
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldSkipBillingCheck_andUpdate_whenInternalOrgHasRealBilling")
+    void upsertSubscription_shouldSkipBillingCheck_andUpdate_whenInternalOrgHasRealBilling() {
+        OrgSubscriptionModel internalPaid = OrgSubscriptionModel.builder()
+                .id(UUID.randomUUID()).orgId(orgId).tierId(tierId)
+                .billingCycle("MONTHLY").isInternal(true)
+                .paddleSubscriptionId("sub_123").subscriptionStatus("ACTIVE")
+                .updatedAt(Instant.now()).addonIds(List.of())
+                .build();
+        when(organisationRepository.findMemberRole(orgId, userId)).thenReturn(Optional.of(OrganisationRole.OWNER));
+        when(tierRepository.findById(tierId)).thenReturn(Optional.of(tier));
+        when(subscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(internalPaid));
+        when(subscriptionRepository.update(any(), any(), any(), any(), any())).thenReturn(internalPaid);
+
+        service.upsertSubscription(orgId, userId, request("ANNUAL"));
+
+        verify(subscriptionRepository, never()).hasRealBilling(any());
+        verify(subscriptionRepository).update(eq(internalPaid.getId()), eq(orgId), eq(tierId), eq("ANNUAL"), any());
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldUpdate_whenOrgHasNoRealBilling")
+    void upsertSubscription_shouldUpdate_whenOrgHasNoRealBilling() {
+        // CANCELED, trial and locked orgs all have no real billing: the selection is still saved.
+        OrgSubscriptionModel canceled = paidSubscription("CANCELED", List.of());
+        when(organisationRepository.findMemberRole(orgId, userId)).thenReturn(Optional.of(OrganisationRole.OWNER));
+        when(tierRepository.findById(tierId)).thenReturn(Optional.of(tier));
+        when(subscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(canceled));
+        when(subscriptionRepository.hasRealBilling(orgId)).thenReturn(false);
+        when(organisationRepository.countMembers(orgId)).thenReturn(3);
+        when(projectRepository.countActiveByOrgId(orgId)).thenReturn(2);
+        when(subscriptionRepository.update(any(), any(), any(), any(), any())).thenReturn(canceled);
+
+        service.upsertSubscription(orgId, userId, request("ANNUAL"));
+
+        verify(subscriptionRepository).update(eq(canceled.getId()), eq(orgId), eq(tierId), eq("ANNUAL"), any());
+    }
+
     // ─── buildResponse — pricing ──────────────────────────────────────────────
 
     @Test
@@ -362,5 +464,26 @@ class SubscriptionServiceTest {
 
     private UpsertSubscriptionRequest request(String cycle) {
         return new UpsertSubscriptionRequest(tierId, cycle, null);
+    }
+
+    private OrgSubscriptionModel paidSubscription(String status, List<UUID> addonIds) {
+        return OrgSubscriptionModel.builder()
+                .id(UUID.randomUUID()).orgId(orgId).tierId(tierId)
+                .billingCycle("MONTHLY").isInternal(false)
+                .paddleSubscriptionId("sub_123").subscriptionStatus(status)
+                .updatedAt(Instant.now()).addonIds(addonIds)
+                .build();
+    }
+
+    private void givenOwnerWithBilledSubscription(OrgSubscriptionModel existing) {
+        when(organisationRepository.findMemberRole(orgId, userId)).thenReturn(Optional.of(OrganisationRole.OWNER));
+        when(subscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(existing));
+        when(subscriptionRepository.hasRealBilling(orgId)).thenReturn(true);
+    }
+
+    private void verifyNothingWritten() {
+        verify(subscriptionRepository, never()).update(any(), any(), any(), any(), any());
+        verify(subscriptionRepository, never()).create(any(), any(), any(), any());
+        verify(organisationRepository, never()).countMembers(any());
     }
 }

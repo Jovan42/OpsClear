@@ -288,7 +288,7 @@ public final class ErrorMessages {
                         + "the super admin console, or run the catalog sync, before it can be "
                         + "selected on a Paddle subscription";
         public static final String PAID_PLAN_CHANGE_NEEDS_PADDLE =
-                "This organisation has an active Paddle subscription — change the tier or add-ons "
+                "This organisation is billed through a Paddle subscription — change the tier or add-ons "
                         + "through the Paddle subscription update, not by saving a new selection";
         public static final String INVALID_WEBHOOK_SIGNATURE = "Invalid Paddle webhook signature";
         public static final String SUBSCRIPTION_PAST_DUE =

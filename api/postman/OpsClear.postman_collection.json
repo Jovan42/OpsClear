@@ -1700,7 +1700,7 @@
 									"value": "application/json"
 								}
 							],
-							"body": "{\n  \"error\": \"Conflict\",\n  \"message\": \"This organisation has an active Paddle subscription — change the tier or add-ons through the Paddle subscription update, not by saving a new selection\",\n  \"timestamp\": \"2026-12-01T10:30:00Z\"\n}"
+							"body": "{\n  \"error\": \"Conflict\",\n  \"message\": \"This organisation is billed through a Paddle subscription — change the tier or add-ons through the Paddle subscription update, not by saving a new selection\",\n  \"timestamp\": \"2026-12-01T10:30:00Z\"\n}"
 						}
 					]
 				}
