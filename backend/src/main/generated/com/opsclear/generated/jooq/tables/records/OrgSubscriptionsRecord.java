@@ -231,6 +231,23 @@ public class OrgSubscriptionsRecord extends UpdatableRecordImpl<OrgSubscriptions
         return (OffsetDateTime) get(12);
     }
 
+    /**
+     * Setter for
+     * <code>public.org_subscriptions.paddle_last_event_occurred_at</code>.
+     */
+    public OrgSubscriptionsRecord setPaddleLastEventOccurredAt(OffsetDateTime value) {
+        set(13, value);
+        return this;
+    }
+
+    /**
+     * Getter for
+     * <code>public.org_subscriptions.paddle_last_event_occurred_at</code>.
+     */
+    public OffsetDateTime getPaddleLastEventOccurredAt() {
+        return (OffsetDateTime) get(13);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -254,7 +271,7 @@ public class OrgSubscriptionsRecord extends UpdatableRecordImpl<OrgSubscriptions
     /**
      * Create a detached, initialised OrgSubscriptionsRecord
      */
-    public OrgSubscriptionsRecord(UUID id, UUID orgId, UUID tierId, String billingCycle, Boolean isInternal, LocalDateTime createdAt, LocalDateTime updatedAt, String paddleSubscriptionId, String subscriptionStatus, OffsetDateTime paddleScheduledCancellationAt, UUID pendingTierId, OffsetDateTime paddleCurrentPeriodStartsAt, OffsetDateTime paddlePendingDowngradeEffectiveAt) {
+    public OrgSubscriptionsRecord(UUID id, UUID orgId, UUID tierId, String billingCycle, Boolean isInternal, LocalDateTime createdAt, LocalDateTime updatedAt, String paddleSubscriptionId, String subscriptionStatus, OffsetDateTime paddleScheduledCancellationAt, UUID pendingTierId, OffsetDateTime paddleCurrentPeriodStartsAt, OffsetDateTime paddlePendingDowngradeEffectiveAt, OffsetDateTime paddleLastEventOccurredAt) {
         super(OrgSubscriptions.ORG_SUBSCRIPTIONS);
 
         setId(id);
@@ -270,6 +287,7 @@ public class OrgSubscriptionsRecord extends UpdatableRecordImpl<OrgSubscriptions
         setPendingTierId(pendingTierId);
         setPaddleCurrentPeriodStartsAt(paddleCurrentPeriodStartsAt);
         setPaddlePendingDowngradeEffectiveAt(paddlePendingDowngradeEffectiveAt);
+        setPaddleLastEventOccurredAt(paddleLastEventOccurredAt);
         resetChangedOnNotNull();
     }
 }
