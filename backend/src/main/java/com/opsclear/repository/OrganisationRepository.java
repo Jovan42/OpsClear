@@ -1,12 +1,14 @@
 package com.opsclear.repository;
 
 import com.opsclear.model.OrgMemberModel;
+import com.opsclear.model.OrgOwnerContactModel;
 import com.opsclear.model.OrganisationModel;
 import com.opsclear.model.OrganisationRole;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Record;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -33,6 +35,9 @@ public class OrganisationRepository {
     private static final Field<String> CREATOR_NAME = USERS.NAME.as("creator_name");
     private static final String MEMBER_NAME = "member_name";
     private static final String MEMBER_EMAIL = "member_email";
+    // The language preference (ADR-0061) inside the preferences JSONB: null when not set or not a string
+    private static final Field<String> UI_LOCALE = DSL.field("{0} -> 'ui' ->> 'locale'", String.class,
+            USERS.PREFERENCES).as("ui_locale");
 
     private final DSLContext dsl;
 
@@ -285,6 +290,64 @@ public class OrganisationRepository {
                 .set(ORGANISATIONS.TRIAL_ENDS_AT, toOffsetDateTime(trialEndsAt))
                 .where(ORGANISATIONS.ID.eq(orgId))
                 .execute();
+    }
+
+    /**
+     * Orgs due a "trial ending" email (ADR-0067): {@code trial_ends_at} after {@code from} and up to {@code until},
+     * no ending email sent yet, not deleted. The caller still checks the access state (internal and paid orgs get
+     * none). Uses the {@code trial_ends_at} index.
+     */
+    public List<OrganisationModel> findTrialEndingEmailDue(Instant from, Instant until) {
+        return findTrialEmailDue(ORGANISATIONS.TRIAL_ENDING_EMAIL_SENT_AT, from, until);
+    }
+
+    /**
+     * Orgs due a "trial ended" email (ADR-0067): {@code trial_ends_at} after {@code from} and up to {@code until}
+     * (the caller passes the last 7 days, so very old trials get no mail), no ended email sent yet, not deleted. The
+     * caller still checks the access state.
+     */
+    public List<OrganisationModel> findTrialEndedEmailDue(Instant from, Instant until) {
+        return findTrialEmailDue(ORGANISATIONS.TRIAL_ENDED_EMAIL_SENT_AT, from, until);
+    }
+
+    private List<OrganisationModel> findTrialEmailDue(Field<OffsetDateTime> sentAt, Instant from, Instant until) {
+        return selectWithCreator()
+                .where(ORGANISATIONS.TRIAL_ENDS_AT.gt(toOffsetDateTime(from)))
+                .and(ORGANISATIONS.TRIAL_ENDS_AT.le(toOffsetDateTime(until)))
+                .and(sentAt.isNull())
+                .and(ORGANISATIONS.DELETED_AT.isNull())
+                .orderBy(ORGANISATIONS.TRIAL_ENDS_AT.asc())
+                .fetch()
+                .map(this::toModel);
+    }
+
+    public void markTrialEndingEmailSent(UUID orgId, Instant sentAt) {
+        dsl.update(ORGANISATIONS)
+                .set(ORGANISATIONS.TRIAL_ENDING_EMAIL_SENT_AT, toOffsetDateTime(sentAt))
+                .where(ORGANISATIONS.ID.eq(orgId))
+                .execute();
+    }
+
+    public void markTrialEndedEmailSent(UUID orgId, Instant sentAt) {
+        dsl.update(ORGANISATIONS)
+                .set(ORGANISATIONS.TRIAL_ENDED_EMAIL_SENT_AT, toOffsetDateTime(sentAt))
+                .where(ORGANISATIONS.ID.eq(orgId))
+                .execute();
+    }
+
+    /** Every owner of the org with their language preference ({@code ui.locale}, ADR-0061), oldest member first. */
+    public List<OrgOwnerContactModel> findOwnerContacts(UUID organisationId) {
+        return dsl.select(USERS.ID, USERS.EMAIL, UI_LOCALE)
+                .from(ORGANISATION_MEMBERS)
+                .join(USERS).on(ORGANISATION_MEMBERS.USER_ID.eq(USERS.ID))
+                .where(ORGANISATION_MEMBERS.ORGANISATION_ID.eq(organisationId))
+                .and(ORGANISATION_MEMBERS.ORG_ROLE.eq(OrganisationRole.OWNER.name()))
+                .orderBy(ORGANISATION_MEMBERS.JOINED_AT.asc())
+                .fetch(r -> OrgOwnerContactModel.builder()
+                        .userId(r.get(USERS.ID))
+                        .email(r.get(USERS.EMAIL))
+                        .locale(r.get(UI_LOCALE))
+                        .build());
     }
 
     public Optional<UUID> findIdByPaddleCustomerId(String paddleCustomerId) {

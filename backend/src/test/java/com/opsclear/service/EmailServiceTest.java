@@ -1,5 +1,6 @@
 package com.opsclear.service;
 
+import com.opsclear.exception.ErrorMessages;
 import jakarta.mail.BodyPart;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
@@ -18,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 
@@ -34,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,6 +48,7 @@ class EmailServiceTest {
     private static final String TO = "invitee@example.com";
     private static final String SUPPORT = "support@opsclear.test";
     private static final Instant EXPIRES_AT = Instant.parse("2026-11-24T10:15:00Z");
+    private static final Instant TRIAL_ENDS_AT = Instant.parse("2026-12-04T10:15:00Z");
 
     @Mock private JavaMailSender mailSender;
 
@@ -313,7 +317,216 @@ class EmailServiceTest {
                 .hasCauseInstanceOf(AddressException.class);
     }
 
+    // ─── Trial emails (ADR-0067) ──────────────────────────────────────────────
+
+    @Test
+    @DisplayName("sendTrialEnding_shouldAskToSubscribe_whenLockoutIsOnInEnglish")
+    void sendTrialEnding_shouldAskToSubscribe_whenLockoutIsOnInEnglish() throws Exception {
+        MimeMessage sent = sendTrial(true, trial("en", true));
+
+        assertThat(sent.getSubject()).isEqualTo("Your OpsClear trial for Acme Corp ends soon");
+        assertThat(sent.getAllRecipients()).extracting(Object::toString).containsExactly(TO);
+        assertThat(textPart(sent, "text/plain")).isEqualTo("Hello,\n\n"
+                + "Your OpsClear trial ends on December 4, 2026, 10:15 UTC.\n\n"
+                + "Subscribe to keep your team going.\n\n"
+                + "Or open this link:\nhttps://app.example.com/org/settings#billing\n");
+        assertThat(textPart(sent, "text/html"))
+                .contains("<body style=\"margin:0; padding:0; background-color:#f3f4f6;\">")
+                .contains("<p style=\"margin:0 0 16px;\">Hello,</p>"
+                        + "<p style=\"margin:0 0 16px;\">Your OpsClear trial ends on December 4, 2026, 10:15 UTC.</p>"
+                        + "<p style=\"margin:0 0 24px;\">Subscribe to keep your team going.</p>"
+                        + "<p style=\"margin:0 0 24px;\"><a href=\"https://app.example.com/org/settings#billing\""
+                        + " style=\"display:inline-block; background-color:#059669; color:#ffffff; font-weight:600;"
+                        + " text-decoration:none; padding:12px 24px; border-radius:8px;\">Subscribe</a></p>"
+                        + "<p style=\"font-size:13px; color:#6b7280; margin:0;\">If the button doesn't work, copy this"
+                        + " link into your browser:<br><span style=\"word-break:break-all;\">"
+                        + "https://app.example.com/org/settings#billing</span></p>\n</td>")
+                .doesNotContain(ErrorMessages.SUPPORT_EMAIL);
+    }
+
+    @Test
+    @DisplayName("sendTrialEnding_shouldAskToContactSupport_whenLockoutIsOffInEnglish")
+    void sendTrialEnding_shouldAskToContactSupport_whenLockoutIsOffInEnglish() throws Exception {
+        MimeMessage sent = sendTrial(true, trial("en", false));
+
+        assertThat(textPart(sent, "text/plain"))
+                .contains("Your OpsClear trial ends on December 4, 2026, 10:15 UTC.\n\n"
+                        + "Reply to this email or write to support@opsclear.app to keep going.\n\n")
+                .doesNotContain("Subscribe");
+        assertThat(textPart(sent, "text/html"))
+                .contains("<p style=\"margin:0 0 24px;\">Reply to this email or write to <a href=\"mailto:"
+                        + "support@opsclear.app\" style=\"color:#059669;\">support@opsclear.app</a> to keep going.</p>")
+                .contains("border-radius:8px;\">View your plan</a>")
+                .doesNotContain("Subscribe");
+    }
+
+    @Test
+    @DisplayName("sendTrialEnding_shouldSendSerbian_whenLanguageIsSr")
+    void sendTrialEnding_shouldSendSerbian_whenLanguageIsSr() throws Exception {
+        MimeMessage on = sendTrial(true, trial("sr", true));
+
+        assertThat(on.getSubject()).isEqualTo("Probni period organizacije Acme Corp na OpsClear-u uskoro ističe");
+        assertThat(textPart(on, "text/plain")).isEqualTo("Zdravo,\n\n"
+                + "Vaš probni period na OpsClear-u ističe 4.12.2026. u 10:15 UTC.\n\n"
+                + "Pretplatite se da bi vaš tim nastavio sa radom.\n\n"
+                + "Ili otvorite ovaj link:\nhttps://app.example.com/org/settings#billing\n");
+        assertThat(textPart(on, "text/html"))
+                .contains("border-radius:8px;\">Pretplatite se</a>")
+                .contains("Ako dugme ne radi, kopirajte ovaj link u pregledač:");
+    }
+
+    @Test
+    @DisplayName("sendTrialEnding_shouldAskToContactSupportInSerbian_whenLockoutIsOff")
+    void sendTrialEnding_shouldAskToContactSupportInSerbian_whenLockoutIsOff() throws Exception {
+        MimeMessage off = sendTrial(true, trial("sr", false));
+
+        assertThat(textPart(off, "text/plain"))
+                .contains("Odgovorite na ovaj mejl ili pišite na support@opsclear.app da biste nastavili sa radom.")
+                .doesNotContain("Pretplatite se");
+        assertThat(textPart(off, "text/html")).contains("border-radius:8px;\">Pogledajte svoj paket</a>");
+    }
+
+    @Test
+    @DisplayName("sendTrialEnded_shouldSayDataIsSafeAndAskToSubscribe_whenLockoutIsOn")
+    void sendTrialEnded_shouldSayDataIsSafeAndAskToSubscribe_whenLockoutIsOn() throws Exception {
+        MimeMessage sent = sendTrial(false, trial("en", true));
+
+        assertThat(sent.getSubject()).isEqualTo("Your OpsClear trial for Acme Corp has ended");
+        assertThat(textPart(sent, "text/plain")).isEqualTo("Hello,\n\n"
+                + "Your trial has ended. Your data is safe.\n\n"
+                + "Subscribe to get back in.\n\n"
+                + "Or open this link:\nhttps://app.example.com/org/settings#billing\n");
+        assertThat(textPart(sent, "text/html"))
+                .contains("<p style=\"margin:0 0 16px;\">Your trial has ended. Your data is safe.</p>"
+                        + "<p style=\"margin:0 0 24px;\">Subscribe to get back in.</p>")
+                .contains("border-radius:8px;\">Subscribe</a>");
+    }
+
+    @Test
+    @DisplayName("sendTrialEnded_shouldNotClaimAccessStops_whenLockoutIsOff")
+    void sendTrialEnded_shouldNotClaimAccessStops_whenLockoutIsOff() throws Exception {
+        MimeMessage sent = sendTrial(false, trial("en", false));
+
+        assertThat(textPart(sent, "text/plain")).isEqualTo("Hello,\n\n"
+                + "Your trial has ended. Your data is safe.\n\n"
+                + "Your organisation keeps working for now.\n\n"
+                + "Reply to this email or write to support@opsclear.app to keep going.\n\n"
+                + "Or open this link:\nhttps://app.example.com/org/settings#billing\n");
+        assertThat(textPart(sent, "text/html"))
+                .contains("<p style=\"margin:0 0 16px;\">Your organisation keeps working for now.</p>"
+                        + "<p style=\"margin:0 0 24px;\">Reply to this email or write to <a href=\"mailto:")
+                .contains("border-radius:8px;\">View your plan</a>")
+                .doesNotContain("get back in")
+                .doesNotContain("Subscribe");
+    }
+
+    @Test
+    @DisplayName("sendTrialEnded_shouldSendSerbian_forBothSwitchValues")
+    void sendTrialEnded_shouldSendSerbian_forBothSwitchValues() throws Exception {
+        MimeMessage on = sendTrial(false, trial("sr", true));
+        assertThat(on.getSubject()).isEqualTo("Probni period organizacije Acme Corp na OpsClear-u je istekao");
+        assertThat(textPart(on, "text/plain"))
+                .contains("Vaš probni period je istekao. Vaši podaci su bezbedni.\n\n"
+                        + "Pretplatite se da biste nastavili sa radom.\n\n");
+
+        MimeMessage off = sendTrial(false, trial("sr", false));
+        assertThat(textPart(off, "text/plain"))
+                .contains("Vaš probni period je istekao. Vaši podaci su bezbedni.\n\n"
+                        + "Vaša organizacija za sada nastavlja da radi.\n\n"
+                        + "Odgovorite na ovaj mejl ili pišite na support@opsclear.app da biste nastavili sa radom.")
+                .doesNotContain("Pretplatite se");
+        assertThat(textPart(off, "text/html")).contains("Pogledajte svoj paket</a>");
+    }
+
+    @Test
+    @DisplayName("sendTrialEmails_shouldFallBackToEnglish_whenLanguageIsMissingOrUnknown")
+    void sendTrialEmails_shouldFallBackToEnglish_whenLanguageIsMissingOrUnknown() throws Exception {
+        assertThat(sendTrial(true, trial(null, true)).getSubject())
+                .isEqualTo("Your OpsClear trial for Acme Corp ends soon");
+        assertThat(sendTrial(false, trial("de", true)).getSubject())
+                .isEqualTo("Your OpsClear trial for Acme Corp has ended");
+    }
+
+    @Test
+    @DisplayName("sendTrialEmails_shouldAddSupportFooter_whenReplyToIsConfigured")
+    void sendTrialEmails_shouldAddSupportFooter_whenReplyToIsConfigured() throws Exception {
+        emailService = service("https://app.example.com/", SUPPORT);
+
+        MimeMessage ending = sendTrial(true, trial("en", true));
+        assertThat(ending.getHeader("Reply-To")).containsExactly("OpsClear <" + SUPPORT + ">");
+        assertThat(textPart(ending, "text/plain")).endsWith("https://app.example.com/org/settings#billing\n\n"
+                + "Questions? Reply to this email or write to " + SUPPORT + "\n");
+        assertThat(textPart(ending, "text/html"))
+                // the link fallback is no longer the last paragraph, so it keeps its bottom margin
+                .contains("<p style=\"font-size:13px; color:#6b7280; margin:0 0 16px;\">If the button doesn't work")
+                .contains("<p style=\"font-size:13px; color:#6b7280; margin:0;\">Questions? Reply to this email or"
+                        + " write to <a href=\"mailto:" + SUPPORT + "\" style=\"color:#059669;\">" + SUPPORT
+                        + "</a></p>\n</td>");
+
+        MimeMessage ended = sendTrial(false, trial("sr", false));
+        assertThat(textPart(ended, "text/plain"))
+                .endsWith("\n\nImate pitanje? Odgovorite na ovaj mejl ili pišite na " + SUPPORT + "\n");
+        assertThat(textPart(ended, "text/html")).contains("Imate pitanje? Odgovorite na ovaj mejl ili pišite na");
+    }
+
+    @Test
+    @DisplayName("sendTrialEnding_shouldThrowWithoutAddress_whenSendFails")
+    void sendTrialEnding_shouldThrowWithoutAddress_whenSendFails() {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        MailSendException failure = new MailSendException("550 rejected " + TO);
+        doThrow(failure).when(mailSender).send(any(MimeMessage.class));
+
+        assertThatThrownBy(() -> emailService.sendTrialEnding(trial("en", true))).isSameAs(failure);
+        assertThatThrownBy(() -> emailService.sendTrialEnded(trial("en", true))).isSameAs(failure);
+    }
+
+    @Test
+    @DisplayName("sendTrialEnded_shouldThrowPreparationErrorWithoutAddress_whenAddressIsMalformed")
+    void sendTrialEnded_shouldThrowPreparationErrorWithoutAddress_whenAddressIsMalformed() {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        UUID orgId = UUID.randomUUID();
+        TrialEmail malformed = new TrialEmail(orgId, "owner@@bad <", "en", "Acme Corp", TRIAL_ENDS_AT, true);
+
+        assertThatThrownBy(() -> emailService.sendTrialEnded(malformed))
+                .isInstanceOf(MailPreparationException.class)
+                .hasMessage("Trial email for org " + orgId + " could not be built (AddressException)");
+        verify(mailSender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test
+    @DisplayName("sendTrialEnding_shouldLogOrgWithoutAddress_whenSent")
+    void sendTrialEnding_shouldLogOrgWithoutAddress_whenSent(CapturedOutput output) throws Exception {
+        TrialEmail email = trial("en", true);
+        sendTrial(true, email);
+
+        assertThat(output.getOut())
+                .contains("Trial email trialEnding sent for org " + email.orgId())
+                .doesNotContain(TO);
+    }
+
     // ─── helpers ─────────────────────────────────────────────────────────────
+
+    private static TrialEmail trial(String language, boolean lockoutEnabled) {
+        return new TrialEmail(UUID.randomUUID(), TO, language, "Acme Corp", TRIAL_ENDS_AT, lockoutEnabled);
+    }
+
+    // Sends one trial email (ending or ended) and returns it
+    private MimeMessage sendTrial(boolean ending, TrialEmail email) throws Exception {
+        reset(mailSender);
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+
+        if (ending) {
+            emailService.sendTrialEnding(email);
+        } else {
+            emailService.sendTrialEnded(email);
+        }
+
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(captor.capture());
+        MimeMessage message = captor.getValue();
+        message.saveChanges();
+        return message;
+    }
 
     private EmailService service(String baseUrl, String replyTo) {
         return new EmailService(mailSender, "no-reply@opsclear.test", "OpsClear", baseUrl, replyTo);
