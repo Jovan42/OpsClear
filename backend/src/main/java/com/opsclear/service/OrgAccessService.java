@@ -82,6 +82,10 @@ public class OrgAccessService {
         return lockoutProperties.enabled();
     }
 
+    // --- Cap guards (ADR-0067) ---
+    // They count, then the caller inserts, with no lock: two requests at the same moment can both pass and go one over
+    // the cap. That's accepted for a commercial limit, so there's no lock on purpose.
+
     /**
      * Throws {@link PlanLimitReachedException} (403 {@code PlanLimitReached}) when the org has no member slot left.
      * With {@code countPendingInvites} (a new invite), members plus pending invites must be under {@code maxMembers}.
@@ -111,8 +115,9 @@ public class OrgAccessService {
         OrgAccessState state = state(orgId);
         Integer maxProjects = limitsFor(orgId, state).getMaxProjects();
         if (maxProjects != null && projectRepository.countActiveByOrgId(orgId) >= maxProjects) {
-            String template = state == OrgAccessState.PAID
-                    ? ErrorMessages.PlanLimit.PLAN_PROJECTS : ErrorMessages.PlanLimit.TRIAL_PROJECTS;
+            String template = state == OrgAccessState.PAID ? ErrorMessages.PlanLimit.PLAN_PROJECTS
+                    : contactUs(state) ? ErrorMessages.PlanLimit.TRIAL_PROJECTS_CONTACT_US
+                    : ErrorMessages.PlanLimit.TRIAL_PROJECTS;
             throw new PlanLimitReachedException(String.format(template, maxProjects));
         }
     }
@@ -135,13 +140,20 @@ public class OrgAccessService {
         }
     }
 
-    private static String memberLimitMessage(MemberSlotCheck check, OrgAccessState state, int maxMembers) {
+    private String memberLimitMessage(MemberSlotCheck check, OrgAccessState state, int maxMembers) {
         if (check == MemberSlotCheck.JOIN) {
-            return ErrorMessages.PlanLimit.ORG_FULL;
+            return contactUs(state) ? ErrorMessages.PlanLimit.ORG_FULL_CONTACT_US : ErrorMessages.PlanLimit.ORG_FULL;
         }
-        String template = state == OrgAccessState.PAID
-                ? ErrorMessages.PlanLimit.PLAN_MEMBERS : ErrorMessages.PlanLimit.TRIAL_MEMBERS;
+        String template = state == OrgAccessState.PAID ? ErrorMessages.PlanLimit.PLAN_MEMBERS
+                : contactUs(state) ? ErrorMessages.PlanLimit.TRIAL_MEMBERS_CONTACT_US
+                : ErrorMessages.PlanLimit.TRIAL_MEMBERS;
         return String.format(template, maxMembers);
+    }
+
+    // While lock-out is off nobody can pay yet (ADR-0068), so trial and locked orgs are told to contact us instead of
+    // to subscribe or upgrade. Paid orgs can always upgrade. Internal orgs never reach a limit message.
+    private boolean contactUs(OrgAccessState state) {
+        return state != OrgAccessState.PAID && !lockoutProperties.enabled();
     }
 
     /** What a member slot is checked for: a new invite, a resent pending invite, or an invite being accepted. */

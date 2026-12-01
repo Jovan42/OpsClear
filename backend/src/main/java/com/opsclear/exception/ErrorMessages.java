@@ -158,7 +158,11 @@ public final class ErrorMessages {
         }
     }
 
-    // ADR-0067: member and active project caps, for trial and paid orgs
+    // ADR-0064: the support address, also in the frontend (utils/support.ts) and the legal pages
+    public static final String SUPPORT_EMAIL = "support@opsclear.app";
+
+    // ADR-0067: member and active project caps, for trial and paid orgs. The CONTACT_US variants are for trial and
+    // locked orgs while lock-out is off, when nobody can pay yet (ADR-0068).
     public static final class PlanLimit {
         public static final String TRIAL_MEMBERS = "Your trial allows %d members. Subscribe to add more.";
         public static final String PLAN_MEMBERS = "Your plan allows %d members. Upgrade to add more.";
@@ -168,6 +172,12 @@ public final class ErrorMessages {
                 "Your plan allows %d active projects. Upgrade or complete a project.";
         // Accepting an invite: the caller isn't a member yet, so the message points them at the owner
         public static final String ORG_FULL = "This organisation is full. Ask the owner to upgrade.";
+        public static final String TRIAL_MEMBERS_CONTACT_US =
+                "Your trial allows %d members. Contact us at " + SUPPORT_EMAIL + " to add more.";
+        public static final String TRIAL_PROJECTS_CONTACT_US =
+                "Your trial allows %d active projects. Complete a project, or contact us at " + SUPPORT_EMAIL
+                        + " for more.";
+        public static final String ORG_FULL_CONTACT_US = "This organisation is full. Ask the owner to contact us.";
 
         private PlanLimit() {
         }

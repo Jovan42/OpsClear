@@ -1,6 +1,5 @@
 package com.opsclear.integration;
 
-import com.opsclear.exception.ErrorMessages;
 import com.opsclear.model.OrgInviteModel;
 import com.opsclear.model.OrganisationModel;
 import com.opsclear.model.OrganisationRole;
@@ -54,7 +53,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * ADR-0067 member and active project caps (JOB-446): invite, resend, accept, project create and reopen, for a trial
- * org, a paid org on the 5 members / 3 projects tier, an internal org and a tier with unlimited projects.
+ * org, a paid org on the 5 members / 3 projects tier, an internal org and a tier with unlimited projects. Runs with the
+ * lock-out switch off (the default), so trial and locked orgs are told to contact us (ADR-0068);
+ * {@link PlanLimitLockoutOnIntegrationTest} runs the same tests with the switch on.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -62,10 +63,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("Member and project caps (ADR-0067)")
 class PlanLimitIntegrationTest {
 
-    private static final String TRIAL_MEMBERS = "Your trial allows 5 members. Subscribe to add more.";
     private static final String PLAN_MEMBERS = "Your plan allows 5 members. Upgrade to add more.";
-    private static final String TRIAL_PROJECTS = "Your trial allows 3 active projects. Upgrade or complete a project.";
     private static final String PLAN_PROJECTS = "Your plan allows 3 active projects. Upgrade or complete a project.";
+    private static final String ORG_FULL = "This organisation is full. Ask the owner to upgrade.";
     private static final String INVITEE_EMAIL = "invitee@test.com";
 
     @Autowired private MockMvc mockMvc;
@@ -127,7 +127,7 @@ class PlanLimitIntegrationTest {
         sendInvite("first@test.com").andExpect(status().isCreated());
         assertThat(inviteRepository.countPendingByOrgId(orgId)).isEqualTo(1);
 
-        expectPlanLimit(sendInvite("second@test.com"), TRIAL_MEMBERS);
+        expectPlanLimit(sendInvite("second@test.com"), trialMembers());
         assertThat(inviteRepository.countPendingByOrgId(orgId)).isEqualTo(1);
         assertThat(inviteRepository.existsPendingByEmailAndOrgId("second@test.com", orgId)).isFalse();
     }
@@ -138,7 +138,7 @@ class PlanLimitIntegrationTest {
         givenTrialOrg();
         givenMembers(4);
 
-        expectPlanLimit(sendInvite("new@test.com"), TRIAL_MEMBERS);
+        expectPlanLimit(sendInvite("new@test.com"), trialMembers());
         assertThat(inviteRepository.countPendingByOrgId(orgId)).isZero();
     }
 
@@ -157,7 +157,7 @@ class PlanLimitIntegrationTest {
         Instant before = inviteRepository.findById(invite.getId()).orElseThrow().getLastSentAt();
         givenMembers(1);
 
-        expectPlanLimit(resend(invite), TRIAL_MEMBERS);
+        expectPlanLimit(resend(invite), trialMembers());
         assertThat(inviteRepository.findById(invite.getId()).orElseThrow().getLastSentAt()).isEqualTo(before);
     }
 
@@ -168,7 +168,7 @@ class PlanLimitIntegrationTest {
         UUID leaver = givenMembers(4);
         OrgInviteModel invite = givenPendingInvite(INVITEE_EMAIL);
 
-        expectPlanLimit(accept(invite), ErrorMessages.PlanLimit.ORG_FULL);
+        expectPlanLimit(accept(invite), trialOrgFull());
         assertThat(organisationRepository.existsMember(orgId, inviteeId)).isFalse();
         assertThat(inviteRepository.findById(invite.getId()).orElseThrow().isPending()).isTrue();
         mockMvc.perform(get(ApiPaths.publicInvite(invite.getToken())))
@@ -190,7 +190,7 @@ class PlanLimitIntegrationTest {
         givenProject(ProjectStatus.ACTIVE);
         givenProject(ProjectStatus.ACTIVE);
 
-        expectPlanLimit(createProject("Fourth"), TRIAL_PROJECTS);
+        expectPlanLimit(createProject("Fourth"), trialProjects());
         assertThat(projectRepository.countActiveByOrgId(orgId)).isEqualTo(3);
 
         setStatus(first, ProjectStatus.COMPLETED).andExpect(status().isOk());
@@ -209,7 +209,7 @@ class PlanLimitIntegrationTest {
         givenProject(ProjectStatus.ACTIVE);
         UUID completed = givenProject(ProjectStatus.COMPLETED);
 
-        expectPlanLimit(setStatus(completed, ProjectStatus.ACTIVE), TRIAL_PROJECTS);
+        expectPlanLimit(setStatus(completed, ProjectStatus.ACTIVE), trialProjects());
         assertThat(projectRepository.findByIdAndDeletedAtIsNull(completed).orElseThrow().getStatus())
                 .isEqualTo(ProjectStatus.COMPLETED);
 
@@ -247,12 +247,12 @@ class PlanLimitIntegrationTest {
     }
 
     @Test
-    @DisplayName("Expired trial (lock-out off): the trial caps and message still apply")
+    @DisplayName("Expired trial, switch off: not blocked, and the trial caps and contact-us message apply")
     void locked_invite_shouldUseTrialCaps() throws Exception {
         givenOrg(Instant.now().minus(Duration.ofDays(1)));
         givenMembers(4);
 
-        expectPlanLimit(sendInvite("new@test.com"), TRIAL_MEMBERS);
+        expectPlanLimit(sendInvite("new@test.com"), trialMembers());
     }
 
     // --- Paid org on the 5 members / 3 projects tier ---
@@ -288,7 +288,7 @@ class PlanLimitIntegrationTest {
         givenMembers(4);
         OrgInviteModel invite = givenPendingInvite(INVITEE_EMAIL);
 
-        expectPlanLimit(accept(invite), ErrorMessages.PlanLimit.ORG_FULL);
+        expectPlanLimit(accept(invite), ORG_FULL);
         assertThat(organisationRepository.existsMember(orgId, inviteeId)).isFalse();
         assertThat(inviteRepository.findById(invite.getId()).orElseThrow().isPending()).isTrue();
     }
@@ -364,6 +364,21 @@ class PlanLimitIntegrationTest {
         expectPlanLimit(sendInvite("new@test.com"), PLAN_MEMBERS);
     }
 
+    // --- Trial and locked messages, switch off (overridden for the switch on) ---
+
+    protected String trialMembers() {
+        return "Your trial allows 5 members. Contact us at support@opsclear.app to add more.";
+    }
+
+    protected String trialProjects() {
+        return "Your trial allows 3 active projects. Complete a project, or contact us at support@opsclear.app "
+                + "for more.";
+    }
+
+    protected String trialOrgFull() {
+        return "This organisation is full. Ask the owner to contact us.";
+    }
+
     // --- Helpers ---
 
     private RequestPostProcessor owner() {
@@ -378,7 +393,7 @@ class PlanLimitIntegrationTest {
         givenOrg(Instant.now().plus(Duration.ofDays(20)));
     }
 
-    private void givenOrg(Instant trialEndsAt) {
+    protected void givenOrg(Instant trialEndsAt) {
         orgId = organisationRepository.save(OrganisationModel.builder()
                 .name("Acme").slug("ACM").createdBy(ownerId).trialEndsAt(trialEndsAt).build()).getId();
         organisationRepository.saveMember(orgId, ownerId, OrganisationRole.OWNER);
@@ -399,7 +414,7 @@ class PlanLimitIntegrationTest {
     }
 
     /** Adds members besides the owner and returns the last one. */
-    private UUID givenMembers(int count) {
+    protected UUID givenMembers(int count) {
         UUID last = null;
         for (int i = 0; i < count; i++) {
             last = UUID.randomUUID();
@@ -428,7 +443,7 @@ class PlanLimitIntegrationTest {
         return projectId;
     }
 
-    private ResultActions sendInvite(String email) throws Exception {
+    protected ResultActions sendInvite(String email) throws Exception {
         return mockMvc.perform(post(ApiPaths.orgInvites(orgId)).with(owner())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\": \"" + email + "\"}"));

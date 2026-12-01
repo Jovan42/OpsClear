@@ -53,8 +53,12 @@ class OrgAccessServiceTest {
     }
 
     private OrgAccessService service(boolean lockoutEnabled) {
+        return service(lockoutEnabled, TRIAL);
+    }
+
+    private OrgAccessService service(boolean lockoutEnabled, TrialProperties trial) {
         return new OrgAccessService(subscriptionRepository, tierRepository, organisationRepository,
-                inviteRepository, projectRepository, TRIAL, new LockoutProperties(lockoutEnabled));
+                inviteRepository, projectRepository, trial, new LockoutProperties(lockoutEnabled));
     }
 
     private void givenOrg(boolean internal, boolean realBilling, Instant trialEndsAt) {
@@ -244,12 +248,12 @@ class OrgAccessServiceTest {
     }
 
     @Test
-    @DisplayName("requireMemberSlot(invite): a pending invite counts, so 4 members + 1 pending is at the trial cap")
+    @DisplayName("requireMemberSlot(invite): a pending invite fills the trial cap; switch on says subscribe")
     void requireMemberSlot_shouldThrowTrialMessage_whenPendingInviteFillsTrialCap() {
         givenOrg(false, false, inDays(5));
         givenMembers(4, 1);
 
-        assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, true))
+        assertThatThrownBy(() -> service(true).requireMemberSlot(orgId, true))
                 .isInstanceOf(PlanLimitReachedException.class)
                 .hasMessage("Your trial allows 5 members. Subscribe to add more.");
     }
@@ -265,18 +269,40 @@ class OrgAccessServiceTest {
     }
 
     @Test
-    @DisplayName("requireMemberSlot(invite): a locked org (switch off) gets the trial caps and message")
-    void requireMemberSlot_shouldUseTrialMessage_whenLocked() {
+    @DisplayName("requireMemberSlot(invite): trial, switch off, says contact us, cap from the trial properties")
+    void requireMemberSlot_shouldSayContactUs_whenTrialAndSwitchOff() {
+        givenOrg(false, false, inDays(5));
+        givenMembers(6, 1);
+
+        assertThatThrownBy(() -> service(false, new TrialProperties(30, 7, 4)).requireMemberSlot(orgId, true))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your trial allows 7 members. Contact us at support@opsclear.app to add more.");
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(invite): a locked org with the switch off gets the trial caps and contact us")
+    void requireMemberSlot_shouldSayContactUs_whenLockedAndSwitchOff() {
         givenOrg(false, false, inDays(-1));
         givenMembers(5, 0);
 
         assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, true))
                 .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your trial allows 5 members. Contact us at support@opsclear.app to add more.");
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(invite): a locked org with the switch on says subscribe")
+    void requireMemberSlot_shouldSaySubscribe_whenLockedAndSwitchOn() {
+        givenOrg(false, false, inDays(-1));
+        givenMembers(5, 0);
+
+        assertThatThrownBy(() -> service(true).requireMemberSlot(orgId, true))
+                .isInstanceOf(PlanLimitReachedException.class)
                 .hasMessage("Your trial allows 5 members. Subscribe to add more.");
     }
 
     @Test
-    @DisplayName("requireMemberSlot(invite): a paid org at its tier's cap gets the plan message")
+    @DisplayName("requireMemberSlot(invite): a paid org at its tier's cap gets the plan message, switch off too")
     void requireMemberSlot_shouldThrowPlanMessage_whenPaidAtTierCap() {
         givenOrg(false, true, null);
         givenTier(10, 3);
@@ -322,13 +348,35 @@ class OrgAccessServiceTest {
     }
 
     @Test
-    @DisplayName("requireMemberSlot(accept): members at the cap block with the 'organisation is full' message")
+    @DisplayName("requireMemberSlot(accept): a paid org at the cap says ask the owner to upgrade, switch off too")
     void requireMemberSlot_shouldThrowOrgFull_whenAcceptingAtCap() {
         givenOrg(false, true, null);
         givenTier(5, 3);
         when(organisationRepository.countMembers(orgId)).thenReturn(5);
 
         assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, false))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("This organisation is full. Ask the owner to upgrade.");
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(accept): a trial org at the cap, switch off, says ask the owner to contact us")
+    void requireMemberSlot_shouldSayAskOwnerToContactUs_whenAcceptingTrialAndSwitchOff() {
+        givenOrg(false, false, inDays(5));
+        when(organisationRepository.countMembers(orgId)).thenReturn(5);
+
+        assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, false))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("This organisation is full. Ask the owner to contact us.");
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(accept): a trial org at the cap, switch on, says ask the owner to upgrade")
+    void requireMemberSlot_shouldSayAskOwnerToUpgrade_whenAcceptingTrialAndSwitchOn() {
+        givenOrg(false, false, inDays(5));
+        when(organisationRepository.countMembers(orgId)).thenReturn(5);
+
+        assertThatThrownBy(() -> service(true).requireMemberSlot(orgId, false))
                 .isInstanceOf(PlanLimitReachedException.class)
                 .hasMessage("This organisation is full. Ask the owner to upgrade.");
     }
@@ -345,14 +393,14 @@ class OrgAccessServiceTest {
     }
 
     @Test
-    @DisplayName("requireMemberSlotForResend: over the cap (5 members + 1 pending) blocks with the trial message")
+    @DisplayName("requireMemberSlotForResend: over the cap (5 members + 1 pending) blocks; switch off says contact us")
     void requireMemberSlotForResend_shouldThrow_whenOverCap() {
         givenOrg(false, false, inDays(5));
         givenMembers(5, 1);
 
         assertThatThrownBy(() -> service(false).requireMemberSlotForResend(orgId))
                 .isInstanceOf(PlanLimitReachedException.class)
-                .hasMessage("Your trial allows 5 members. Subscribe to add more.");
+                .hasMessage("Your trial allows 5 members. Contact us at support@opsclear.app to add more.");
     }
 
     @Test
@@ -379,18 +427,30 @@ class OrgAccessServiceTest {
     }
 
     @Test
-    @DisplayName("requireProjectSlot: active projects at the trial cap block with the trial message")
+    @DisplayName("requireProjectSlot: active projects at the trial cap block; switch on says upgrade")
     void requireProjectSlot_shouldThrowTrialMessage_whenAtTrialCap() {
         givenOrg(false, false, inDays(5));
         when(projectRepository.countActiveByOrgId(orgId)).thenReturn(3);
 
-        assertThatThrownBy(() -> service(false).requireProjectSlot(orgId))
+        assertThatThrownBy(() -> service(true).requireProjectSlot(orgId))
                 .isInstanceOf(PlanLimitReachedException.class)
                 .hasMessage("Your trial allows 3 active projects. Upgrade or complete a project.");
     }
 
     @Test
-    @DisplayName("requireProjectSlot: a paid org at its tier's cap gets the plan message")
+    @DisplayName("requireProjectSlot: trial at the cap, switch off, says contact us, cap from the trial properties")
+    void requireProjectSlot_shouldSayContactUs_whenTrialAndSwitchOff() {
+        givenOrg(false, false, inDays(5));
+        when(projectRepository.countActiveByOrgId(orgId)).thenReturn(4);
+
+        assertThatThrownBy(() -> service(false, new TrialProperties(30, 7, 4)).requireProjectSlot(orgId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your trial allows 4 active projects. Complete a project, or contact us at "
+                        + "support@opsclear.app for more.");
+    }
+
+    @Test
+    @DisplayName("requireProjectSlot: a paid org at its tier's cap gets the plan message, even with the switch off")
     void requireProjectSlot_shouldThrowPlanMessage_whenPaidAtTierCap() {
         givenOrg(false, true, null);
         givenTier(5, 5);
