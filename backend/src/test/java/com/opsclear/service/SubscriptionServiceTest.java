@@ -176,7 +176,8 @@ class SubscriptionServiceTest {
         when(subscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.empty());
         when(organisationRepository.countMembers(orgId)).thenReturn(3);
         when(projectRepository.countActiveByOrgId(orgId)).thenReturn(2);
-        when(subscriptionRepository.create(eq(orgId), eq(tierId), eq("MONTHLY"), any())).thenReturn(subscription);
+        when(subscriptionRepository.create(eq(orgId), eq(tierId), eq("MONTHLY"), any()))
+                .thenReturn(Optional.of(subscription));
         when(tierRepository.findById(tierId)).thenReturn(Optional.of(tier));
 
         OrgSubscriptionResponse response = service.upsertSubscription(orgId, userId, request("MONTHLY"));
@@ -252,7 +253,7 @@ class SubscriptionServiceTest {
         when(tierRepository.findById(tierId)).thenReturn(Optional.of(unlimitedTier));
         when(subscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.empty());
         when(organisationRepository.countMembers(orgId)).thenReturn(30);
-        when(subscriptionRepository.create(any(), any(), any(), any())).thenReturn(subscription);
+        when(subscriptionRepository.create(any(), any(), any(), any())).thenReturn(Optional.of(subscription));
 
         OrgSubscriptionResponse response = service.upsertSubscription(orgId, userId, request("MONTHLY"));
 
@@ -304,7 +305,7 @@ class SubscriptionServiceTest {
         when(organisationRepository.countMembers(orgId)).thenReturn(3);
         when(projectRepository.countActiveByOrgId(orgId)).thenReturn(2);
         when(subscriptionRepository.create(orgId, tierId, "MONTHLY", new HashSet<>(List.of(addonId))))
-                .thenReturn(subWithAddon);
+                .thenReturn(Optional.of(subWithAddon));
         when(addonRepository.findByIds(any())).thenReturn(List.of());
 
         service.upsertSubscription(orgId, userId, req);
@@ -458,6 +459,48 @@ class SubscriptionServiceTest {
         OrgSubscriptionResponse response = service.getSubscription(orgId, userId);
 
         assertThat(response.getTotalMonthly()).isEqualTo(2417 + 825);
+    }
+
+    // ─── upsertSubscription — webhook creates a paid row after the read (JOB-459) ──
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturnWebhookRow_whenWebhookCreatedSamePaidPlanAfterTheRead")
+    void upsertSubscription_shouldReturnWebhookRow_whenWebhookCreatedSamePaidPlanAfterTheRead() {
+        OrgSubscriptionModel webhookRow = paidSubscription("ACTIVE", List.of());
+        when(organisationRepository.findMemberRole(orgId, userId)).thenReturn(Optional.of(OrganisationRole.OWNER));
+        when(tierRepository.findById(tierId)).thenReturn(Optional.of(tier));
+        when(subscriptionRepository.findByOrgId(orgId))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(webhookRow));
+        when(organisationRepository.countMembers(orgId)).thenReturn(3);
+        when(projectRepository.countActiveByOrgId(orgId)).thenReturn(2);
+        when(subscriptionRepository.create(orgId, tierId, "MONTHLY", new HashSet<>())).thenReturn(Optional.empty());
+
+        OrgSubscriptionResponse response = service.upsertSubscription(orgId, userId, request("MONTHLY"));
+
+        assertThat(response.getId()).isEqualTo(webhookRow.getId());
+        assertThat(response.getSubscriptionStatus()).isEqualTo("ACTIVE");
+        verify(subscriptionRepository, never()).update(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldThrowConflict_whenWebhookCreatedDifferentPaidPlanAfterTheRead")
+    void upsertSubscription_shouldThrowConflict_whenWebhookCreatedDifferentPaidPlanAfterTheRead() {
+        OrgSubscriptionModel webhookRow = paidSubscription("ACTIVE", List.of());
+        when(organisationRepository.findMemberRole(orgId, userId)).thenReturn(Optional.of(OrganisationRole.OWNER));
+        when(tierRepository.findById(tierId)).thenReturn(Optional.of(tier));
+        when(subscriptionRepository.findByOrgId(orgId))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(webhookRow));
+        when(organisationRepository.countMembers(orgId)).thenReturn(3);
+        when(projectRepository.countActiveByOrgId(orgId)).thenReturn(2);
+        when(subscriptionRepository.create(orgId, tierId, "ANNUAL", new HashSet<>())).thenReturn(Optional.empty());
+        var req = request("ANNUAL");
+
+        assertThatThrownBy(() -> service.upsertSubscription(orgId, userId, req))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage(ErrorMessages.Paddle.PAID_PLAN_CHANGE_NEEDS_PADDLE);
+        verify(subscriptionRepository, never()).update(any(), any(), any(), any(), any());
     }
 
     // ─── helpers ──────────────────────────────────────────────────────────────

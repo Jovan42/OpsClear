@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -55,10 +56,7 @@ public class SubscriptionService {
         // JOB-458, ADR-0044: once billing is real, tier and add-ons only change through Paddle. The same
         // selection is a no-op so the checkout-completed save can land after the webhook (JOB-397).
         if (existing != null && !existing.isInternal() && subscriptionRepository.hasRealBilling(orgId)) {
-            if (isCurrentPlan(existing, newTier, request.getBillingCycle(), addonIds)) {
-                return buildResponse(existing);
-            }
-            throw new ConflictException(ErrorMessages.Paddle.PAID_PLAN_CHANGE_NEEDS_PADDLE);
+            return currentPaidPlanResponse(existing, newTier, request.getBillingCycle(), addonIds);
         }
 
         if (existing == null || !existing.isInternal()) {
@@ -67,7 +65,15 @@ public class SubscriptionService {
 
         OrgSubscriptionModel result;
         if (existing == null) {
-            result = subscriptionRepository.create(orgId, newTier.getId(), request.getBillingCycle(), addonIds);
+            Optional<OrgSubscriptionModel> created =
+                    subscriptionRepository.create(orgId, newTier.getId(), request.getBillingCycle(), addonIds);
+            if (created.isEmpty()) {
+                // JOB-459: the webhook created a paid row after our read. Its plan came from Paddle's items,
+                // so this save gets the same treatment as one that saw the row in the first place.
+                OrgSubscriptionModel paid = requireSubscription(orgId);
+                return currentPaidPlanResponse(paid, newTier, request.getBillingCycle(), addonIds);
+            }
+            result = created.get();
         } else {
             result = subscriptionRepository.update(
                     existing.getId(), orgId, newTier.getId(), request.getBillingCycle(), addonIds);
@@ -122,6 +128,15 @@ public class SubscriptionService {
                         projectCount, newTier.getMaxProjects()));
             }
         }
+    }
+
+    // Real billing: the current plan unchanged is a 200 no-op, anything else has to go through Paddle.
+    private OrgSubscriptionResponse currentPaidPlanResponse(
+            OrgSubscriptionModel subscription, SubscriptionTierModel tier, String billingCycle, Set<UUID> addonIds) {
+        if (isCurrentPlan(subscription, tier, billingCycle, addonIds)) {
+            return buildResponse(subscription);
+        }
+        throw new ConflictException(ErrorMessages.Paddle.PAID_PLAN_CHANGE_NEEDS_PADDLE);
     }
 
     private static boolean isCurrentPlan(

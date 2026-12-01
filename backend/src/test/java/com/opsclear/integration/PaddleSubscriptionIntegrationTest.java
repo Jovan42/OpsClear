@@ -1,6 +1,7 @@
 package com.opsclear.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opsclear.exception.ErrorMessages;
 import com.opsclear.model.OrganisationRole;
 import com.opsclear.model.SubscriptionAddonModel;
 import com.opsclear.model.UserModel;
@@ -453,6 +454,23 @@ class PaddleSubscriptionIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("tierId", tierId))))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("update_shouldReturn404_andCallNoPaddle_whenOrgHasNoSubscriptionRecord")
+    void update_shouldReturn404_andCallNoPaddle_whenOrgHasNoSubscriptionRecord() throws Exception {
+        // JOB-459: the locked lookup in updateSubscriptionItems finds no row for an org that never checked out.
+        assertThat(subscriptionRepository.findByOrgId(orgId)).isEmpty();
+
+        mockMvc.perform(put(ApiPaths.paddleSubscription(orgId))
+                        .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", ownerEmail)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("tierId", tierId))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value(ErrorMessages.Paddle.NO_SUBSCRIPTION_RECORD));
+
+        Mockito.verify(paddleClient, Mockito.never()).updateSubscriptionItems(any(), any(), any());
+        assertThat(subscriptionRepository.findByOrgId(orgId)).isEmpty();
     }
 
     @Test

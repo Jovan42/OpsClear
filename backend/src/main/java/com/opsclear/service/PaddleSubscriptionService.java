@@ -108,7 +108,12 @@ public class PaddleSubscriptionService {
     public PaddleSubscription updateSubscriptionItems(
             UUID orgId, UUID requesterId, UpdatePaddleSubscriptionRequest request) {
         requireOwner(orgId, requesterId);
-        OrgSubscriptionModel subscription = requireSubscriptionRecord(orgId);
+        // JOB-459: the row lock is held across the Paddle call below. Paddle changes its items right away and sends
+        // subscription.updated, and that webhook takes the same lock, so it waits until the pending downgrade
+        // commits instead of syncing the lower items as active. The cost: a slow Paddle call makes the webhook
+        // wait too, and Paddle may redeliver it, which is harmless because the webhook write is idempotent.
+        OrgSubscriptionModel subscription = orgSubscriptionRepository.findByOrgIdForUpdate(orgId)
+                .orElseThrow(() -> new NotFoundException(ErrorMessages.Paddle.NO_SUBSCRIPTION_RECORD));
         requireNotInternal(subscription);
         requirePaddleSubscriptionExists(subscription);
         SubscriptionTierModel newTier = requireTier(request.getTierId());
@@ -175,12 +180,7 @@ public class PaddleSubscriptionService {
         List<PaddleSubscriptionItem> items = buildItems(newTier, newAddonIds, billingCycle);
         boolean upgrade = isUpgrade(subscription, newTier, newAddonIds, billingCycle);
         if (!upgrade) {
-            // A downgrade only ever conflicts with a real scheduled CANCELLATION —
-            // verified live that Paddle's full_next_billing_period calls don't
-            // conflict with each other (a second/third downgrade attempt just
-            // overwrites the previously pending one, harmlessly re-using the same
-            // guard cancel() itself uses).
-            requireNoCancellationAlreadyScheduled(subscription);
+            requireNoCancellationAlreadyScheduled(subscription); // same rule as updateSubscriptionItems
         }
         String prorationMode = upgrade ? PRORATION_UPGRADE : PRORATION_DOWNGRADE;
 
@@ -260,6 +260,8 @@ public class PaddleSubscriptionService {
     @Transactional
     public OrgSubscriptionModel cancelPendingDowngrade(UUID orgId, UUID requesterId) {
         requireOwner(orgId, requesterId);
+        // No row lock needed, unlike updateSubscriptionItems: a revert webhook that lands before this commits still
+        // sees pending_tier_id set and skips the plan sync, and the active plan is already the higher one.
         OrgSubscriptionModel subscription = requireSubscriptionRecord(orgId);
         requireNotInternal(subscription);
         requirePaddleSubscriptionExists(subscription);

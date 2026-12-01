@@ -5,6 +5,7 @@ import com.opsclear.event.SubscriptionPastDueEvent;
 import com.opsclear.exception.ErrorMessages;
 import com.opsclear.exception.ForbiddenException;
 import com.opsclear.model.OrgSubscriptionModel;
+import com.opsclear.model.SubscriptionAddonModel;
 import com.opsclear.model.SubscriptionTierModel;
 import com.opsclear.paddle.PaddleClient;
 import com.opsclear.paddle.PaddleWebhookEvent;
@@ -72,8 +73,9 @@ import java.util.UUID;
  * org_subscriptions row (tier_id is NOT NULL) is only ever created here, once
  * Paddle actually confirms a real subscription — never staged for free client-side.
  * The row's tier/add-ons are resolved from the webhook's own item price ids, never
- * trusted from the client. Subsequent events for an org that already has a row just
- * update it, same as before.
+ * trusted from the client. Subsequent events for an org that already has a row update
+ * it, and since JOB-459 also re-sync its tier, billing cycle and add-ons from the same
+ * items (except during a scheduled downgrade, see {@code syncPlanFromItems}).
  *
  * <p>No explicit "already processed this event_id" ledger: every write here is a
  * plain field overwrite (UPDATE, not INSERT, once the row exists), so processing
@@ -173,7 +175,7 @@ public class PaddleWebhookService {
         Instant scheduledCancellationAt = scheduledCancellationAt(event);
         Instant currentPeriodStartsAt = currentPeriodStartsAt(event);
 
-        Optional<OrgSubscriptionModel> existing = orgSubscriptionRepository.findByOrgId(orgId.get());
+        Optional<OrgSubscriptionModel> existing = orgSubscriptionRepository.findByOrgIdForUpdate(orgId.get());
         if (existing.isEmpty()) {
             boolean created = createFirstSubscriptionFromWebhook(
                     orgId.get(), event, localStatus, scheduledCancellationAt, currentPeriodStartsAt);
@@ -183,7 +185,11 @@ public class PaddleWebhookService {
             return;
         }
 
-        applyPendingDowngradeIfPeriodRolledOver(existing.get(), currentPeriodStartsAt);
+        boolean periodRolledOver = periodRolledOver(existing.get(), currentPeriodStartsAt);
+        boolean downgradeStillPending = existing.get().getPendingTierId() != null && !periodRolledOver;
+        if (periodRolledOver) {
+            applyPendingDowngrade(existing.get());
+        }
 
         int rows = orgSubscriptionRepository.updateFromPaddleWebhook(
                 orgId.get(), event.data().id(), localStatus, scheduledCancellationAt, currentPeriodStartsAt);
@@ -193,8 +199,73 @@ public class PaddleWebhookService {
         } else {
             log.info("Paddle event {} ({}) synced subscription_status={} for org {}",
                     event.eventId(), event.eventType(), localStatus, orgId.get());
+            syncPlanFromItems(existing.get(), event, downgradeStillPending);
             publishIfEnteredPastDue(orgId.get(), existing.get().getSubscriptionStatus(), localStatus);
         }
+    }
+
+    // JOB-459, ADR-0044: an existing row's tier, billing cycle and add-ons follow what Paddle bills, so a
+    // re-subscribe or a checkout for a different plan than the saved one ends up with the plan actually paid for.
+    // Two cases keep the current plan:
+    // - a scheduled downgrade within the same period: Paddle already lists the lower items (its item update is
+    //   immediate, only billing waits), but access drops only at rollover, where the pending plan is applied and
+    //   Paddle's items then match it;
+    // - items missing or not all resolving to the catalog (e.g. an archived price): unknown prices never change
+    //   or clear the plan.
+    private void syncPlanFromItems(OrgSubscriptionModel subscription, PaddleWebhookEvent event,
+            boolean downgradeStillPending) {
+        if (downgradeStillPending) {
+            log.info("Paddle event {} ({}) arrived during a scheduled downgrade for org {} — keeping the active plan "
+                    + "until the period rolls over", event.eventId(), event.eventType(), subscription.getOrgId());
+            return;
+        }
+        List<PaddleWebhookSubscriptionItem> items = event.data().items();
+        if (items == null || items.isEmpty()) {
+            log.debug("Paddle event {} ({}) has no items — keeping the plan for org {}",
+                    event.eventId(), event.eventType(), subscription.getOrgId());
+            return;
+        }
+        ResolvedPlan plan = resolvePlan(items);
+        if (plan.tier() == null || !plan.allResolved()) {
+            log.warn("Paddle event {} ({}) items didn't all resolve to a known tier/add-on for org {} — "
+                    + "keeping the current plan", event.eventId(), event.eventType(), subscription.getOrgId());
+            return;
+        }
+        orgSubscriptionRepository.updatePlanFromPaddleWebhook(
+                subscription.getId(), plan.tier().getId(), plan.billingCycle(), plan.addonIds());
+        log.info("Paddle event {} ({}) synced plan for org {}: tier={}, cycle={}, addons={}",
+                event.eventId(), event.eventType(), subscription.getOrgId(), plan.tier().getId(),
+                plan.billingCycle(), plan.addonIds().size());
+    }
+
+    // Maps Paddle's item price ids back to the tier/add-on catalog. allResolved is false when any price id
+    // matched neither a tier nor an add-on.
+    private ResolvedPlan resolvePlan(List<PaddleWebhookSubscriptionItem> items) {
+        SubscriptionTierModel tier = null;
+        String billingCycle = null;
+        Set<UUID> addonIds = new HashSet<>();
+        boolean allResolved = true;
+        for (PaddleWebhookSubscriptionItem item : items) {
+            String priceId = item.price().id();
+            Optional<SubscriptionTierModel> matchedTier = tierRepository.findByPaddlePriceId(priceId);
+            if (matchedTier.isPresent()) {
+                tier = matchedTier.get();
+                billingCycle = priceId.equals(tier.getPaddlePriceIdAnnual())
+                        ? BILLING_CYCLE_ANNUAL : BILLING_CYCLE_MONTHLY;
+                continue;
+            }
+            Optional<SubscriptionAddonModel> matchedAddon = addonRepository.findByPaddlePriceId(priceId);
+            if (matchedAddon.isPresent()) {
+                addonIds.add(matchedAddon.get().getId());
+            } else {
+                allResolved = false;
+            }
+        }
+        return new ResolvedPlan(tier, billingCycle, addonIds, allResolved);
+    }
+
+    private record ResolvedPlan(SubscriptionTierModel tier, String billingCycle, Set<UUID> addonIds,
+            boolean allResolved) {
     }
 
     // ADR-0051 SUBSCRIPTION_PAST_DUE: only on the transition into PAST_DUE. Paddle
@@ -223,31 +294,17 @@ public class PaddleWebhookService {
             return false;
         }
 
-        SubscriptionTierModel tier = null;
-        String billingCycle = null;
-        Set<UUID> addonIds = new HashSet<>();
-        for (PaddleWebhookSubscriptionItem item : items) {
-            String priceId = item.price().id();
-            Optional<SubscriptionTierModel> matchedTier = tierRepository.findByPaddlePriceId(priceId);
-            if (matchedTier.isPresent()) {
-                tier = matchedTier.get();
-                billingCycle = priceId.equals(tier.getPaddlePriceIdAnnual())
-                        ? BILLING_CYCLE_ANNUAL : BILLING_CYCLE_MONTHLY;
-                continue;
-            }
-            addonRepository.findByPaddlePriceId(priceId).ifPresent(addon -> addonIds.add(addon.getId()));
-        }
-
-        if (tier == null) {
+        ResolvedPlan plan = resolvePlan(items);
+        if (plan.tier() == null) {
             log.warn("Paddle event {} ({}) items didn't resolve to a known tier for org {} — ignoring",
                     event.eventId(), event.eventType(), orgId);
             return false;
         }
 
-        orgSubscriptionRepository.createFromPaddleWebhook(orgId, tier.getId(), billingCycle, addonIds,
-                event.data().id(), localStatus, scheduledCancellationAt, currentPeriodStartsAt);
+        orgSubscriptionRepository.createFromPaddleWebhook(orgId, plan.tier().getId(), plan.billingCycle(),
+                plan.addonIds(), event.data().id(), localStatus, scheduledCancellationAt, currentPeriodStartsAt);
         log.info("Created org_subscriptions row for org {} from Paddle event {} ({}): tier={}, addons={}",
-                orgId, event.eventId(), event.eventType(), tier.getId(), addonIds.size());
+                orgId, event.eventId(), event.eventType(), plan.tier().getId(), plan.addonIds().size());
         return true;
     }
 
@@ -316,14 +373,17 @@ public class PaddleWebhookService {
     // That's detected here: if the webhook's period start is later than the one we
     // last knew, the period has rolled over, so any pending change gets promoted to
     // active now, before this event's own status/period fields are persisted below.
-    private void applyPendingDowngradeIfPeriodRolledOver(OrgSubscriptionModel subscription,
-            Instant currentPeriodStartsAt) {
+    // Events without a current period (paused/canceled) never count as a rollover.
+    private static boolean periodRolledOver(OrgSubscriptionModel subscription, Instant currentPeriodStartsAt) {
         if (currentPeriodStartsAt == null) {
-            return;
+            return false;
         }
-        boolean periodRolledOver = subscription.getPaddleCurrentPeriodStartsAt() == null
+        return subscription.getPaddleCurrentPeriodStartsAt() == null
                 || currentPeriodStartsAt.isAfter(subscription.getPaddleCurrentPeriodStartsAt());
-        if (periodRolledOver && subscription.getPendingTierId() != null) {
+    }
+
+    private void applyPendingDowngrade(OrgSubscriptionModel subscription) {
+        if (subscription.getPendingTierId() != null) {
             orgSubscriptionRepository.applyPendingDowngrade(subscription.getId());
             log.info("Applied pending downgrade for org {} at period rollover", subscription.getOrgId());
         }

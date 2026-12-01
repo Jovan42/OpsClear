@@ -22,11 +22,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -38,10 +41,13 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static com.opsclear.generated.jooq.Tables.ORGANISATIONS;
 import static com.opsclear.generated.jooq.Tables.ORG_SUBSCRIPTIONS;
@@ -55,6 +61,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -101,6 +108,7 @@ class PaddleWebhookIntegrationTest {
     private String configuredSecret;
 
     private UUID ownerId;
+    private String ownerEmail;
     private UUID orgId;
     private UUID tierId;
     private String customerId;
@@ -119,7 +127,7 @@ class PaddleWebhookIntegrationTest {
         userRepository.deleteAll();
 
         ownerId = UUID.randomUUID();
-        String ownerEmail = "owner-" + UUID.randomUUID() + "@example.com";
+        ownerEmail = "owner-" + UUID.randomUUID() + "@example.com";
         userRepository.save(UserModel.builder().id(ownerId).email(ownerEmail).name("Owner").build());
 
         String response = mockMvc.perform(post(ApiPaths.ORGANISATIONS)
@@ -583,7 +591,211 @@ class PaddleWebhookIntegrationTest {
         assertThat(creditService.getBalance(orgId, ownerId)).isEqualTo(0);
     }
 
+    // --- existing row: plan re-sync from Paddle's items (JOB-459) ---
+
+    @Test
+    @DisplayName("JOB-459: re-subscribing to a different plan with the webhook first gives the row the paid plan, "
+            + "and the save after checkout gets 200")
+    void webhook_shouldSyncPaidPlan_whenCanceledOrgResubscribesToADifferentPlan_andWebhookArrivesFirst()
+            throws Exception {
+        givenExistingPaddleSubscription("CANCELED");
+        SubscriptionTierModel newTier = syncedTier(tierRepository.findAll().get(1));
+        SubscriptionAddonModel addon = syncedAddon();
+        String newSubscriptionId = "sub_" + UUID.randomUUID();
+        String body = subscriptionEventBodyWithItems("subscription.created", newSubscriptionId, "active",
+                List.of(newTier.getPaddlePriceIdAnnual(), addon.getPaddlePriceIdAnnual()), PERIOD_START);
+
+        postWebhook(body, signatureHeader(body, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(newSubscriptionId, "ACTIVE");
+        assertPersistedPlan(newTier.getId(), "ANNUAL", Set.of(addon.getId()));
+
+        putSubscription(newTier.getId(), "ANNUAL", List.of(addon.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tier.id").value(newTier.getId().toString()))
+                .andExpect(jsonPath("$.billingCycle").value("ANNUAL"))
+                .andExpect(jsonPath("$.addons[0].id").value(addon.getId().toString()))
+                .andExpect(jsonPath("$.subscriptionStatus").value("ACTIVE"));
+        assertPersistedPlan(newTier.getId(), "ANNUAL", Set.of(addon.getId()));
+    }
+
+    @Test
+    @DisplayName("JOB-459: paying for a cheaper plan than the saved one leaves the org on the cheaper plan, not the "
+            + "saved one")
+    void webhook_shouldSyncCheaperPaidPlan_whenOrgSavedAnExpensivePlanButPaidForACheaperOne() throws Exception {
+        SubscriptionTierModel expensive = syncedTier(mostExpensiveTier());
+        SubscriptionTierModel cheap = syncedTier(cheapestTier());
+        SubscriptionAddonModel addon = syncedAddon();
+        putSubscription(expensive.getId(), "MONTHLY", List.of(addon.getId())).andExpect(status().isOk());
+        String subscriptionId = "sub_" + UUID.randomUUID();
+        String body = subscriptionEventBodyWithItems("subscription.created", subscriptionId, "active",
+                List.of(cheap.getPaddlePriceIdMonthly()), PERIOD_START);
+
+        postWebhook(body, signatureHeader(body, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "ACTIVE");
+        assertPersistedPlan(cheap.getId(), "MONTHLY", Set.of());
+
+        putSubscription(cheap.getId(), "MONTHLY", List.of())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tier.id").value(cheap.getId().toString()));
+        putSubscription(expensive.getId(), "MONTHLY", List.of(addon.getId()))
+                .andExpect(status().isConflict());
+        assertPersistedPlan(cheap.getId(), "MONTHLY", Set.of());
+    }
+
+    @Test
+    @DisplayName("JOB-459: a scheduled downgrade keeps the higher plan while Paddle already lists the lower items, "
+            + "and drops it when the period rolls over")
+    void webhook_shouldKeepHigherPlanUntilRollover_whenDowngradeScheduled() throws Exception {
+        SubscriptionTierModel expensive = syncedTier(mostExpensiveTier());
+        SubscriptionTierModel cheap = syncedTier(cheapestTier());
+        SubscriptionAddonModel addon = syncedAddon();
+        String subscriptionId = givenPaidPlan(expensive.getId(), Set.of(addon.getId()), PERIOD_START);
+        UUID rowId = subscriptionRepository.findByOrgId(orgId).orElseThrow().getId();
+        subscriptionRepository.schedulePendingDowngrade(
+                rowId, orgId, cheap.getId(), Set.of(), Instant.parse("2026-09-01T00:00:00Z"));
+        List<String> lowerItems = List.of(cheap.getPaddlePriceIdMonthly());
+
+        String samePeriod = subscriptionEventBodyWithItems(
+                "subscription.updated", subscriptionId, "active", lowerItems, PERIOD_START);
+        postWebhook(samePeriod, signatureHeader(samePeriod, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedPlan(expensive.getId(), "MONTHLY", Set.of(addon.getId()));
+        assertThat(subscriptionRepository.findByOrgId(orgId).orElseThrow().getPendingTierId())
+                .isEqualTo(cheap.getId());
+
+        String rolledOver = subscriptionEventBodyWithItems(
+                "subscription.updated", subscriptionId, "active", lowerItems, NEXT_PERIOD_START);
+        postWebhook(rolledOver, signatureHeader(rolledOver, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedPlan(cheap.getId(), "MONTHLY", Set.of());
+        var subscription = subscriptionRepository.findByOrgId(orgId).orElseThrow();
+        assertThat(subscription.getPendingTierId()).isNull();
+        assertThat(subscription.getPendingAddonIds()).isEmpty();
+        assertThat(subscription.getPaddleCurrentPeriodStartsAt()).isEqualTo(NEXT_PERIOD_START);
+    }
+
+    @Test
+    @DisplayName("JOB-459: a price id outside the catalog never changes or clears the plan, but status still syncs")
+    void webhook_shouldKeepPlan_whenItemsContainAnUnknownPrice() throws Exception {
+        SubscriptionTierModel tier = syncedTier(tierRepository.findById(tierId).orElseThrow());
+        SubscriptionTierModel otherTier = syncedTier(tierRepository.findAll().get(1));
+        SubscriptionAddonModel addon = syncedAddon();
+        String subscriptionId = givenPaidPlan(tier.getId(), Set.of(addon.getId()), PERIOD_START);
+
+        String unknownOnly = subscriptionEventBodyWithItems(
+                "subscription.updated", subscriptionId, "past_due", List.of("pri_not_in_our_catalog"), PERIOD_START);
+        postWebhook(unknownOnly, signatureHeader(unknownOnly, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "PAST_DUE");
+        assertPersistedPlan(tier.getId(), "MONTHLY", Set.of(addon.getId()));
+
+        String tierPlusUnknown = subscriptionEventBodyWithItems("subscription.updated", subscriptionId, "active",
+                List.of(otherTier.getPaddlePriceIdAnnual(), "pri_not_in_our_catalog"), PERIOD_START);
+        postWebhook(tierPlusUnknown, signatureHeader(tierPlusUnknown, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "ACTIVE");
+        assertPersistedPlan(tier.getId(), "MONTHLY", Set.of(addon.getId()));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("JOB-459: an empty items list keeps the plan quietly (no unknown-price warning), and status still "
+            + "syncs")
+    void webhook_shouldKeepPlanWithoutWarning_whenItemsListIsEmpty(CapturedOutput output) throws Exception {
+        SubscriptionAddonModel addon = syncedAddon();
+        String subscriptionId = givenPaidPlan(tierId, Set.of(addon.getId()), PERIOD_START);
+        String body = subscriptionEventBodyWithItems(
+                "subscription.updated", subscriptionId, "past_due", List.of(), PERIOD_START);
+
+        postWebhook(body, signatureHeader(body, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "PAST_DUE");
+        assertPersistedPlan(tierId, "MONTHLY", Set.of(addon.getId()));
+        // The empty list is "no items", not "unknown price": it must not reach the price lookup's warning.
+        assertThat(output.getAll()).doesNotContain("didn't all resolve to a known tier/add-on for org " + orgId);
+    }
+
+    @Test
+    @DisplayName("JOB-459: redelivering an event that changes the plan gives the same state")
+    void webhook_shouldBeIdempotent_whenPlanChangingEventIsRedelivered() throws Exception {
+        String subscriptionId = givenPaidPlan(tierId, Set.of(), PERIOD_START);
+        SubscriptionTierModel otherTier = syncedTier(tierRepository.findAll().get(1));
+        SubscriptionAddonModel addon = syncedAddon();
+        String body = subscriptionEventBodyWithItems("subscription.updated", subscriptionId, "active",
+                List.of(otherTier.getPaddlePriceIdMonthly(), addon.getPaddlePriceIdMonthly()), PERIOD_START);
+        String header = signatureHeader(body, WEBHOOK_SECRET);
+
+        postWebhook(body, header).andExpect(status().isOk());
+        postWebhook(body, header).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "ACTIVE");
+        assertPersistedPlan(otherTier.getId(), "MONTHLY", Set.of(addon.getId()));
+    }
+
     // --- helpers ---
+
+    private static final Instant PERIOD_START = Instant.parse("2026-08-01T00:00:00Z");
+    private static final Instant NEXT_PERIOD_START = Instant.parse("2026-09-01T00:00:00Z");
+
+    private SubscriptionTierModel syncedTier(SubscriptionTierModel tier) {
+        return paddleSubscriptionService.syncTierPriceToPaddle(tier);
+    }
+
+    private SubscriptionAddonModel syncedAddon() {
+        return paddleSubscriptionService.syncAddonPriceToPaddle(addonRepository.findAll().stream()
+                .filter(SubscriptionAddonModel::isAvailable).findFirst().orElseThrow());
+    }
+
+    private SubscriptionTierModel mostExpensiveTier() {
+        return tierRepository.findAll().stream()
+                .max(Comparator.comparingInt(SubscriptionTierModel::getPriceMonthly)).orElseThrow();
+    }
+
+    private SubscriptionTierModel cheapestTier() {
+        return tierRepository.findAll().stream()
+                .min(Comparator.comparingInt(SubscriptionTierModel::getPriceMonthly)).orElseThrow();
+    }
+
+    // An org already on real billing: plan written directly, then the Paddle id, status and period.
+    private String givenPaidPlan(UUID planTierId, Set<UUID> addonIds, Instant periodStart) {
+        UUID rowId = subscriptionRepository.findByOrgId(orgId).orElseThrow().getId();
+        subscriptionRepository.update(rowId, orgId, planTierId, "MONTHLY", addonIds);
+        String subscriptionId = givenExistingPaddleSubscription("ACTIVE");
+        dsl.update(ORG_SUBSCRIPTIONS)
+                .set(ORG_SUBSCRIPTIONS.PADDLE_CURRENT_PERIOD_STARTS_AT, periodStart.atOffset(ZoneOffset.UTC))
+                .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))
+                .execute();
+        return subscriptionId;
+    }
+
+    private org.springframework.test.web.servlet.ResultActions putSubscription(
+            UUID planTierId, String billingCycle, List<UUID> addonIds) throws Exception {
+        return mockMvc.perform(put(ApiPaths.orgSubscription(orgId))
+                .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", ownerEmail)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                        Map.of("tierId", planTierId, "billingCycle", billingCycle, "addonIds", addonIds))));
+    }
+
+    private void assertPersistedPlan(UUID expectedTierId, String expectedCycle, Set<UUID> expectedAddonIds) {
+        var subscription = subscriptionRepository.findByOrgId(orgId).orElseThrow();
+        assertThat(subscription.getTierId()).isEqualTo(expectedTierId);
+        assertThat(subscription.getBillingCycle()).isEqualTo(expectedCycle);
+        assertThat(subscription.getAddonIds()).containsExactlyInAnyOrderElementsOf(expectedAddonIds);
+    }
+
+    private String subscriptionEventBodyWithItems(
+            String eventType, String subscriptionId, String status, List<String> priceIds, Instant periodStartsAt) {
+        String items = priceIds.stream()
+                .map(priceId -> "{\"price\":{\"id\":\"" + priceId + "\"}}")
+                .collect(Collectors.joining(","));
+        return "{\"event_id\":\"evt_" + UUID.randomUUID() + "\",\"event_type\":\"" + eventType + "\","
+                + "\"data\":{\"id\":\"" + subscriptionId + "\",\"customer_id\":\"" + customerId + "\","
+                + "\"status\":\"" + status + "\",\"items\":[" + items + "],"
+                + "\"current_billing_period\":{\"starts_at\":\"" + periodStartsAt + "\"}}}";
+    }
 
     private String givenExistingPaddleSubscription(String status) {
         String subscriptionId = "sub_" + UUID.randomUUID();

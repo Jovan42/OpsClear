@@ -1,6 +1,7 @@
 package com.opsclear.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opsclear.exception.ErrorMessages;
 import com.opsclear.model.OrgSubscriptionModel;
 import com.opsclear.model.SubscriptionAddonModel;
 import com.opsclear.model.UserModel;
@@ -20,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Instant;
 import java.util.List;
@@ -51,6 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SubscriptionUpsertRaceIntegrationTest {
 
     private static final String PADDLE_SUBSCRIPTION_ID = "sub_race_01";
+    private static final Instant PERIOD_START = Instant.parse("2026-11-19T18:52:39Z");
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -97,29 +100,13 @@ class SubscriptionUpsertRaceIntegrationTest {
     }
 
     @Test
-    @DisplayName("upsertSubscription_shouldReturn200_andKeepWebhookFields_whenWebhookCreatesRowAfterTheRead")
-    void upsertSubscription_shouldReturn200_andKeepWebhookFields_whenWebhookCreatesRowAfterTheRead()
+    @DisplayName("upsertSubscription_shouldReturn200_andKeepWebhookFields_whenWebhookCreatesSamePlanAfterTheRead")
+    void upsertSubscription_shouldReturn200_andKeepWebhookFields_whenWebhookCreatesSamePlanAfterTheRead()
             throws Exception {
-        // The PUT's own findByOrgId sees no row; before it returns, the webhook
-        // creates and commits the row in another thread (its own transaction).
-        AtomicBoolean webhookFired = new AtomicBoolean(false);
-        doAnswer(invocation -> {
-            Object result = invocation.callRealMethod();
-            if (webhookFired.compareAndSet(false, true)) {
-                CompletableFuture.runAsync(() -> subscriptionRepository.createFromPaddleWebhook(
-                        orgId, webhookTierId, "MONTHLY", Set.of(), PADDLE_SUBSCRIPTION_ID, "ACTIVE",
-                        null, Instant.parse("2026-11-19T18:52:39Z"))).join();
-            }
-            return result;
-        }).when(subscriptionRepository).findByOrgId(eq(orgId));
+        AtomicBoolean webhookFired =
+                webhookCreatesRowAfterTheRead(checkoutTierId, "ANNUAL", Set.of(addonId), "ACTIVE");
 
-        mockMvc.perform(put(ApiPaths.orgSubscription(orgId))
-                        .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", "owner@example.com")))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "tierId", checkoutTierId,
-                                "billingCycle", "ANNUAL",
-                                "addonIds", List.of(addonId)))))
+        putCheckoutPlan()
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tier.id").value(checkoutTierId.toString()))
                 .andExpect(jsonPath("$.billingCycle").value("ANNUAL"))
@@ -132,6 +119,73 @@ class SubscriptionUpsertRaceIntegrationTest {
         assertThat(saved.getAddonIds()).containsExactly(addonId);
         assertThat(saved.getPaddleSubscriptionId()).isEqualTo(PADDLE_SUBSCRIPTION_ID);
         assertThat(saved.getSubscriptionStatus()).isEqualTo("ACTIVE");
-        assertThat(saved.getPaddleCurrentPeriodStartsAt()).isEqualTo(Instant.parse("2026-11-19T18:52:39Z"));
+        assertThat(saved.getPaddleCurrentPeriodStartsAt()).isEqualTo(PERIOD_START);
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn409_andKeepPaidPlan_whenWebhookCreatesDifferentPaidPlanAfterTheRead")
+    void upsertSubscription_shouldReturn409_andKeepPaidPlan_whenWebhookCreatesDifferentPaidPlanAfterTheRead()
+            throws Exception {
+        // JOB-459: the webhook's plan is what Paddle bills, so the insert's conflict update must not overwrite it.
+        AtomicBoolean webhookFired = webhookCreatesRowAfterTheRead(webhookTierId, "MONTHLY", Set.of(), "ACTIVE");
+
+        putCheckoutPlan()
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(ErrorMessages.Paddle.PAID_PLAN_CHANGE_NEEDS_PADDLE));
+
+        assertThat(webhookFired).isTrue();
+        OrgSubscriptionModel saved = subscriptionRepository.findByOrgId(orgId).orElseThrow();
+        assertThat(saved.getTierId()).isEqualTo(webhookTierId);
+        assertThat(saved.getBillingCycle()).isEqualTo("MONTHLY");
+        assertThat(saved.getAddonIds()).isEmpty();
+        assertThat(saved.getPaddleSubscriptionId()).isEqualTo(PADDLE_SUBSCRIPTION_ID);
+        assertThat(saved.getSubscriptionStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn200_andWriteSelection_whenWebhookCreatesCanceledRowAfterTheRead")
+    void upsertSubscription_shouldReturn200_andWriteSelection_whenWebhookCreatesCanceledRowAfterTheRead()
+            throws Exception {
+        // A canceled row isn't real billing, so the plain selection still writes the plan (JOB-397 behaviour).
+        AtomicBoolean webhookFired = webhookCreatesRowAfterTheRead(webhookTierId, "MONTHLY", Set.of(), "CANCELED");
+
+        putCheckoutPlan()
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tier.id").value(checkoutTierId.toString()))
+                .andExpect(jsonPath("$.subscriptionStatus").value("CANCELED"));
+
+        assertThat(webhookFired).isTrue();
+        OrgSubscriptionModel saved = subscriptionRepository.findByOrgId(orgId).orElseThrow();
+        assertThat(saved.getTierId()).isEqualTo(checkoutTierId);
+        assertThat(saved.getBillingCycle()).isEqualTo("ANNUAL");
+        assertThat(saved.getAddonIds()).containsExactly(addonId);
+        assertThat(saved.getPaddleSubscriptionId()).isEqualTo(PADDLE_SUBSCRIPTION_ID);
+    }
+
+    // The PUT's own findByOrgId sees no row; before it returns, the webhook creates and commits the row in
+    // another thread (its own transaction).
+    private AtomicBoolean webhookCreatesRowAfterTheRead(
+            UUID tierId, String billingCycle, Set<UUID> addonIds, String status) {
+        AtomicBoolean webhookFired = new AtomicBoolean(false);
+        doAnswer(invocation -> {
+            Object result = invocation.callRealMethod();
+            if (webhookFired.compareAndSet(false, true)) {
+                CompletableFuture.runAsync(() -> subscriptionRepository.createFromPaddleWebhook(
+                        orgId, tierId, billingCycle, addonIds, PADDLE_SUBSCRIPTION_ID, status,
+                        null, PERIOD_START)).join();
+            }
+            return result;
+        }).when(subscriptionRepository).findByOrgId(eq(orgId));
+        return webhookFired;
+    }
+
+    private ResultActions putCheckoutPlan() throws Exception {
+        return mockMvc.perform(put(ApiPaths.orgSubscription(orgId))
+                .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", "owner@example.com")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "tierId", checkoutTierId,
+                        "billingCycle", "ANNUAL",
+                        "addonIds", List.of(addonId)))));
     }
 }

@@ -221,7 +221,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of(addonId)).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(currentTierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(currentTierId).priceMonthly(10).build()));
         when(tierRepository.findById(tierId))
@@ -263,7 +263,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(null).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(currentTierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(currentTierId).priceMonthly(10).build()));
         when(tierRepository.findById(tierId))
@@ -299,7 +299,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of()).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(currentTierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(currentTierId).priceMonthly(30).build()));
         when(tierRepository.findById(tierId))
@@ -334,7 +334,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of()).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(currentTierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(currentTierId).priceMonthly(30).build()));
         when(tierRepository.findById(tierId))
@@ -368,7 +368,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of()).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(currentTierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(currentTierId).priceMonthly(30).build()));
         when(tierRepository.findById(tierId))
@@ -397,7 +397,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of()).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(currentTierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(currentTierId).priceMonthly(10).build()));
         when(tierRepository.findById(tierId))
@@ -429,7 +429,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of(newAddonId)).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(tierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(tierId).priceMonthly(30).build()));
 
@@ -456,7 +456,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of()).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(tierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(tierId).priceMonthly(30).build()));
         when(addonRepository.findByIds(Set.of(existingAddonId)))
@@ -486,7 +486,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of(newAddonId)).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(tierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(tierId).priceMonthly(30).build()));
         when(addonRepository.findByIds(Set.of(newAddonId)))
@@ -519,7 +519,7 @@ class PaddleSubscriptionServiceTest {
                 .tierId(tierId).addonIds(Set.of(addonId)).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(tierId))
                 .thenReturn(Optional.of(SubscriptionTierModel.builder().id(tierId).priceMonthly(30).build()));
         when(addonRepository.findByIds(Set.of(addonId)))
@@ -546,7 +546,7 @@ class PaddleSubscriptionServiceTest {
         UpdatePaddleSubscriptionRequest request = UpdatePaddleSubscriptionRequest.builder().tierId(tierId).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
 
         assertThatThrownBy(() -> service.updateSubscriptionItems(orgId, ownerId, request))
                 .isInstanceOf(ConflictException.class)
@@ -567,7 +567,7 @@ class PaddleSubscriptionServiceTest {
         UpdatePaddleSubscriptionRequest request = UpdatePaddleSubscriptionRequest.builder().tierId(tierId).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
 
         assertThatThrownBy(() -> service.updateSubscriptionItems(orgId, ownerId, request))
                 .isInstanceOf(BadRequestException.class);
@@ -585,7 +585,7 @@ class PaddleSubscriptionServiceTest {
         UpdatePaddleSubscriptionRequest request = UpdatePaddleSubscriptionRequest.builder().tierId(tierId).build();
 
         when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
-        when(orgSubscriptionRepository.findByOrgId(orgId)).thenReturn(Optional.of(subscription));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
         when(tierRepository.findById(tierId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.updateSubscriptionItems(orgId, ownerId, request))
@@ -605,6 +605,23 @@ class PaddleSubscriptionServiceTest {
 
         assertThatThrownBy(() -> service.updateSubscriptionItems(orgId, memberId, request))
                 .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("updateSubscriptionItems locks the subscription row and throws NotFoundException when there is none")
+    void updateSubscriptionItems_shouldThrow_whenNoSubscriptionRecord() {
+        UUID orgId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        UpdatePaddleSubscriptionRequest request =
+                UpdatePaddleSubscriptionRequest.builder().tierId(UUID.randomUUID()).build();
+
+        when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.updateSubscriptionItems(orgId, ownerId, request))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage(ErrorMessages.Paddle.NO_SUBSCRIPTION_RECORD);
+        verify(orgSubscriptionRepository, never()).findByOrgId(any());
     }
 
     // --- previewUpdateSubscriptionItems ---
