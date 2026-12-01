@@ -46,6 +46,7 @@ public class OrgInviteService {
     private final OrgInviteRepository orgInviteRepository;
     private final OrganisationRepository organisationRepository;
     private final UserRepository userRepository;
+    private final OrgAccessService orgAccessService;
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
@@ -54,6 +55,7 @@ public class OrgInviteService {
         requireOwnerOrAdmin(orgId, callerId);
         requireEmailNotAlreadyMember(orgId, request.getEmail());
         requireNoPendingInvite(orgId, request.getEmail());
+        orgAccessService.requireMemberSlot(orgId, true);
 
         String callerName = userRepository.findById(callerId)
                 .map(UserModel::getName)
@@ -90,6 +92,7 @@ public class OrgInviteService {
 
         OrgInviteModel invite = requireInviteRecord(orgId, inviteId);
         requireInvitePendingForResend(invite);
+        orgAccessService.requireMemberSlotForResend(orgId);
         // Postgres keeps microseconds: truncate so the response matches the stored value
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         requireResendCooldownOver(invite, now);
@@ -144,6 +147,8 @@ public class OrgInviteService {
         requireEmailMatchesInvite(invite.getEmail(), callerEmail);
         requireEmailNotAlreadyMember(invite.getOrganisationId(), callerEmail);
         requireNoOtherOrganisation(callerId);
+        // The invite itself is the slot, so only members count. A blocked accept leaves the invite pending.
+        orgAccessService.requireMemberSlot(invite.getOrganisationId(), false);
 
         organisationRepository.saveMember(invite.getOrganisationId(), callerId, OrganisationRole.MEMBER);
         orgInviteRepository.markAccepted(invite.getId());
