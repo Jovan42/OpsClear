@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Nightly production database backup (JOB-421): pg_dump of the opsclear and keycloak databases,
-# checked, then uploaded to a private DigitalOcean Spaces bucket. Runbook: docs/dev/BACKUP.md.
+# checked, then uploaded to a private S3-compatible bucket (Cloudflare R2). Runbook: docs/dev/BACKUP.md.
 set -euo pipefail
 
 # Work from the repo root so the default .env.prod and compose file resolve from any cwd.
@@ -32,8 +32,9 @@ Environment:
   BACKUP_DATABASES    space-separated database names (default "opsclear keycloak")
   BACKUP_AWS_IMAGE    CLI image (default amazon/aws-cli:2.42.3)
   BACKUP_MIN_BYTES    smallest believable dump (default 2048)
-Required in the env file (no defaults): BACKUP_S3_ENDPOINT (https://<region>.digitaloceanspaces.com),
-BACKUP_S3_BUCKET, BACKUP_S3_REGION, BACKUP_S3_ACCESS_KEY, BACKUP_S3_SECRET_KEY.
+Required in the env file (no defaults): BACKUP_S3_ENDPOINT (R2: https://<account-id>.eu.r2.cloudflarestorage.com,
+host only: a path or the bucket name is refused),
+BACKUP_S3_BUCKET, BACKUP_S3_REGION (R2: auto), BACKUP_S3_ACCESS_KEY, BACKUP_S3_SECRET_KEY.
 Optional: BACKUP_HEALTHCHECK_URL (full ping URL, e.g. https://hc-ping.com/<uuid>).
 USAGE
 }
@@ -86,6 +87,12 @@ for v in BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_REGION BACKUP_S3_ACCESS_K
   [ -n "${!v:-}" ] || fail "$v is empty or unset in $ENV_FILE"
 done
 
+# The endpoint is the host only. A path (even a trailing "/" or the bucket name, as Cloudflare shows
+# it on the bucket page) makes the dumps land under <path>/db/..., where neither listing nor the
+# lifecycle rule finds them, and the upload checks below still pass.
+[[ "$BACKUP_S3_ENDPOINT" =~ ^https?://[^/]+$ ]] \
+  || fail "BACKUP_S3_ENDPOINT must be only https://<host>, with no path and no bucket name (got: $BACKUP_S3_ENDPOINT). Drop everything after the host."
+
 COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.prod.yml}
 PG_USER=${POSTGRES_USER:-opsclear}
 DATABASES=${BACKUP_DATABASES:-opsclear keycloak}
@@ -102,7 +109,7 @@ pg() { # run a command in the postgres container, stdin passed through
 
 # The keys reach the container by name (-e NAME): docker copies the values from its own
 # environment, so they never appear in argv (ps). The checksum settings keep newer CLI versions
-# compatible with S3-compatible stores such as Spaces.
+# compatible with S3-compatible stores such as R2.
 aws_s3() {
   AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_KEY" \
   docker run --rm \

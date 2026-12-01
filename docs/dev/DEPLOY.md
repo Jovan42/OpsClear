@@ -100,7 +100,7 @@ Then check Paddle live (JOB-415 / JOB-432) is on track to be done before day 27 
 
 ## Backups
 
-Daily Droplet Backups plus nightly database dumps to a private DigitalOcean Spaces bucket
+Daily Droplet Backups plus nightly database dumps to a private Cloudflare R2 bucket (EU)
 (`scripts/backup-db.sh`). Setup, alerting, restore steps and the restore test log:
 [BACKUP.md](BACKUP.md).
 

@@ -1,18 +1,18 @@
 # Production backups and restore
 
-Two layers (JOB-421). Both are set up by hand on the droplet and in the DigitalOcean account.
+Two layers (JOB-421, moved to Cloudflare R2 in JOB-436, ADR-0065). Both are set up by hand on the droplet and in the DigitalOcean and Cloudflare accounts.
 Prod runs as **root** in `/root/OpsClear`, so every command below is run as root there.
 
 | Layer | What | Restores | Kept |
 |---|---|---|---|
 | Droplet Backups | Whole-disk image, weekly or daily (DO console) | The whole server: OS, certbot certificates, `.env.prod`, the checkout, Docker volumes | DO's standard retention |
-| Database dumps | `scripts/backup-db.sh`, nightly: `pg_dump -Fc` of `opsclear` and `keycloak` to a private Spaces bucket | One database, cleanly | 30 days (bucket lifecycle rule) |
+| Database dumps | `scripts/backup-db.sh`, nightly: `pg_dump -Fc` of `opsclear` and `keycloak` to a private Cloudflare R2 bucket (EU) | One database, cleanly | 30 days (bucket lifecycle rule) |
 
 A disk image of a running Postgres may need crash recovery and can't restore one database, so the
 dumps are the main way back for data. The disk image is for losing the server.
 
-**Threat model.** The Spaces key has to be able to delete (DO's limited keys are either read or
-read/write/delete), so someone with root on the droplet can delete every dump. The Droplet Backups
+**Threat model.** The R2 token has to be able to delete (Object Read & Write includes delete), so
+someone with root on the droplet can delete every dump. The Droplet Backups
 are the copy the droplet can't touch, so keep them on even though the dumps exist.
 
 ## How the backup works
@@ -31,7 +31,7 @@ repo root first.
    from the bucket and compares.
 4. Pings the health check (see Alerting). The temp folder is always removed.
 
-The Spaces keys are passed to the container by variable name, so they are not in the command line
+The R2 token keys are passed to the container by variable name, so they are not in the command line
 (`ps`) and the script prints none of them.
 
 ### Locks and deploys
@@ -67,27 +67,40 @@ don't leave it empty in production.
 
 1. **Droplet Backups.** DO console > Droplets > the production droplet > Backups > Enable backups.
    Choose daily if the plan offers it (about 30% of the droplet price; weekly is 20%).
-2. **Spaces bucket.** Console > Spaces Object Storage > Create. Pick a **different region** from the
-   droplet. Name it e.g. `opsclear-backups`. Keep **File Listing: Restrict** (private). Note the
-   region and endpoint, `https://<region>.digitaloceanspaces.com`.
-3. **Lifecycle rule.** The bucket > Settings > Lifecycle Rules > Add: prefix `db/`, expire current
-   versions after **30 days**, and tick "delete incomplete multipart uploads".
-4. **Access key.** Console > API > Spaces Keys > Generate. Use a **limited access** key, scoped to
-   that one bucket with read/write/delete. Copy the secret at once, it is shown only once.
+2. **R2 bucket.** Cloudflare account on `hello@opsclear.app` > R2 Object Storage > Create bucket
+   `opsclear-backups`, jurisdiction **EU**, keep it private (no public access, no custom domain).
+   The endpoint is `https://<account-id>.eu.r2.cloudflarestorage.com` and the region is `auto`.
+
+   **Warning:** the bucket page shows the S3 API URL with `/opsclear-backups` on the end. Do **not**
+   put that in the endpoint: the bucket name goes only in `BACKUP_S3_BUCKET`. With the bucket in the
+   endpoint the dumps land under `opsclear-backups/db/...`, `aws s3 ls` fails, and the lifecycle rule
+   (prefix `db/`) never deletes them.
+3. **Lifecycle rule.** The bucket > Settings > Object lifecycle rules > Add: prefix `db/`, delete
+   objects **30 days** after upload, and abort incomplete multipart uploads after **1 day**.
+4. **API token.** R2 > Manage API tokens > Create. Permission **Object Read & Write**, scoped to
+   the `opsclear-backups` bucket only. Copy the Access Key ID and Secret Access Key at once, the
+   secret is shown only once.
 5. **Health check.** Create a free check on healthchecks.io named `opsclear-db-backup`, period
-   1 day, grace 2 hours, and add an email integration. Copy its ping URL.
+   1 day, grace 2 hours, and add an email integration to `hello@opsclear.app` (every alert email
+   goes there). Copy its ping URL.
 6. **Env vars** in `/root/OpsClear/.env.prod` (see `.env.prod.example`), then `chmod 600 .env.prod`:
 
    ```sh
-   BACKUP_S3_ENDPOINT=https://<region>.digitaloceanspaces.com
-   BACKUP_S3_REGION=<region>              # e.g. ams3
+   BACKUP_S3_ENDPOINT=https://<account-id>.eu.r2.cloudflarestorage.com
+   BACKUP_S3_REGION=auto
    BACKUP_S3_BUCKET=opsclear-backups
    BACKUP_S3_ACCESS_KEY=...
    BACKUP_S3_SECRET_KEY=...
    BACKUP_HEALTHCHECK_URL=https://hc-ping.com/<uuid>
    ```
 
+   The script refuses to run if `BACKUP_S3_ENDPOINT` has anything after the host (a path, even a
+   trailing `/`) and sends the `/fail` ping.
+
    These variables are read only by the backup script. The compose services ignore them.
+
+   Spaces (or any S3-compatible store) still works as a drop-in swap of `BACKUP_S3_ENDPOINT`,
+   `BACKUP_S3_REGION` and `BACKUP_S3_BUCKET`.
 7. **Get the script and do the first manual run.** Merging this change does **not** deploy it
    (`deploy.yml` only runs for `backend/**` and `frontend/**`), so pull it on the droplet:
 
@@ -110,13 +123,13 @@ don't leave it empty in production.
 
    Check it ran the next morning: `tail /root/opsclear-backup.log`. The log grows slowly; trim it
    now and then.
-9. **Prod restore test** (below), then fill in the test record at the bottom.
+9. **Prod restore test** ("Restore test of the latest R2 dumps", below), then fill in the test record at the bottom.
 
 ## Where the keys are
 
-- Spaces key and health check URL: `/root/OpsClear/.env.prod` on the droplet (root-only, `600`,
-  never in git). Keep a copy of the Spaces key and the DO login in the password manager. The key
-  can be regenerated in the DO console (API > Spaces Keys), then update `.env.prod`.
+- R2 token and health check URL: `/root/OpsClear/.env.prod` on the droplet (root-only, `600`,
+  never in git). Keep a copy of the R2 token and the Cloudflare login in the password manager. The
+  token can be rolled in the Cloudflare dashboard (R2 > Manage API tokens), then update `.env.prod`.
 - A Droplet Backup includes `.env.prod`, so a rebuilt droplet gets the keys back.
 
 ## Restore one database from a dump
@@ -234,7 +247,7 @@ $P -c "DROP DATABASE ${DB}_pre_restore"
 rm -rf ~/restore
 ```
 
-### Restore into a throwaway container (the test, no risk to prod)
+### Try a dump in a throwaway container (off prod, no risk)
 
 With the dumps downloaded to `~/restore` as above:
 
@@ -248,6 +261,77 @@ docker exec -i restore-test pg_restore -U opsclear -d keycloak --no-owner --exit
 docker stop restore-test
 rm -rf ~/restore
 ```
+
+## Restore test of the latest R2 dumps (prod)
+
+Repeatable, on the droplet in `/root/OpsClear`, in **bash**. It restores into scratch databases
+next to the live ones, so prod data is untouched. `pg_restore` is IO-heavy on the prod Postgres, so
+run it at a quiet hour (not around 03:15, when the backup runs). Check `df -h /` first: you need
+room for both dumps restored. It takes a few minutes.
+
+The block runs in a subshell with `set -e`, so any failed step (download, restore, count) stops it
+with a non-zero exit **before** counts are printed or anything is dropped. A failed run leaves the
+scratch databases and `~/restore` in place to look at. The next run drops old scratch databases
+first (`DROP DATABASE IF EXISTS`), so a leftover can never be compared by mistake.
+
+```sh
+cd /root/OpsClear
+(
+set -euo pipefail
+START=$(date +%s)
+set -a; . ./.env.prod; set +a
+export AWS_ACCESS_KEY_ID=$BACKUP_S3_ACCESS_KEY AWS_SECRET_ACCESS_KEY=$BACKUP_S3_SECRET_KEY
+aws() { docker run --rm -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
+  -e AWS_DEFAULT_REGION="$BACKUP_S3_REGION" \
+  -e AWS_EC2_METADATA_DISABLED=true -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
+  -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required -v "$HOME/restore:/data" \
+  amazon/aws-cli:2.42.3 --endpoint-url "$BACKUP_S3_ENDPOINT" "$@"; }
+C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+PSQL="$C exec -T postgres psql -U opsclear -v ON_ERROR_STOP=1"
+rm -rf ~/restore; mkdir -p ~/restore
+
+# 0. Drop leftover scratch databases from an earlier run.
+$PSQL -d postgres -c "DROP DATABASE IF EXISTS opsclear_restore_test" \
+  -c "DROP DATABASE IF EXISTS keycloak_restore_test"
+
+# 1. Pick the newest timestamp that has BOTH dumps (same night), then download that pair.
+names=$(aws s3 ls s3://$BACKUP_S3_BUCKET/db/ | awk '{print $4}')
+TS=$(comm -12 <(grep '^opsclear-' <<<"$names" | sed 's/^opsclear-//; s/\.dump$//' | sort) \
+              <(grep '^keycloak-' <<<"$names" | sed 's/^keycloak-//; s/\.dump$//' | sort) | tail -n 1)
+[ -n "$TS" ] || { echo "FAILED: no opsclear/keycloak dump pair with the same timestamp"; exit 1; }
+for db in opsclear keycloak; do aws s3 cp "s3://$BACKUP_S3_BUCKET/db/$db-$TS.dump" /data/; done
+ls -l ~/restore
+
+# 2. Restore into scratch databases (--exit-on-error: a failed restore stops the test).
+for db in opsclear keycloak; do
+  $PSQL -d postgres -c "CREATE DATABASE ${db}_restore_test"
+  $C exec -T postgres pg_restore -U opsclear -d ${db}_restore_test --no-owner --exit-on-error \
+    < ~/restore/$db-$TS.dump || { echo "FAILED: restore of $db-$TS.dump"; exit 1; }
+done
+
+# 3. Compare with the live databases. Live counts can be a little higher (the dump is up to a day
+#    old); anything lower is a problem.
+cnt() { $PSQL -d "$1" -Atc "select count(*) from $2"; }
+# Each count is assigned first: set -e ignores a failure inside echo's arguments.
+for t in organisations users projects jobs notes; do
+  live=$(cnt opsclear $t); restored=$(cnt opsclear_restore_test $t)
+  echo "$t live=$live restored=$restored"
+done
+live=$(cnt keycloak user_entity); restored=$(cnt keycloak_restore_test user_entity)
+echo "user_entity live=$live restored=$restored"
+fw="select max(version::int) from flyway_schema_history where success"
+live=$($PSQL -d opsclear -Atc "$fw"); restored=$($PSQL -d opsclear_restore_test -Atc "$fw")
+echo "flyway live=$live restored=$restored"
+
+# 4. Drop the scratch databases and the downloaded dumps (they hold all customer data).
+$PSQL -d postgres -c "DROP DATABASE opsclear_restore_test" -c "DROP DATABASE keycloak_restore_test"
+rm -rf ~/restore
+echo "OK, dumps $TS, took $(( $(date +%s) - START )) s"
+)
+```
+
+If the last line is not `OK, ...`, the test failed: read the message above it. Then add a row to
+the log below: date, dump names (the timestamp), sizes (from the `ls -l` output), duration, result.
 
 ## Rebuild from a Droplet Backup
 
@@ -286,11 +370,11 @@ Use this when the server itself is lost or broken.
    `.github/workflows/deploy.yml`.
 7. Confirm the cron entry exists (`sudo crontab -l`) and run `scripts/backup-db.sh` once.
 
-## Restore tests
+## Restore test log
 
 Fill in a row after every real test (do one after setup, then about every 6 months).
 
-| Date | Tested by | Source (dump timestamp) | Result |
-|---|---|---|---|
-| 2026-11-25 | JOB-421 (local only: dev database, local S3-compatible store, throwaway postgres:16) | opsclear and keycloak dumps | OK: Flyway 44 = 44, 1649 jobs = 1649, 312 users = 312 |
-| _fill in_ | | _latest prod dumps_ | _prod restore test, JOB-421 DoD_ |
+| Date | Tested by | Dumps | Size | Duration | Result |
+|---|---|---|---|---|---|
+| 2026-11-25 | JOB-421 (local only: dev database, local S3-compatible store, throwaway postgres:16) | opsclear and keycloak dumps | n/a | n/a | OK: Flyway 44 = 44, 1649 jobs = 1649, 312 users = 312 |
+| 2026-12-01 | Jovan (JOB-436, prod droplet, R2 EU bucket) | `opsclear-20261201T113006Z.dump`, `keycloak-20261201T113006Z.dump` | 677 KB and 211 KB | 33 s | OK: Flyway 46 = 46, 6 organisations, 12 users, 23 projects, 529 jobs, 145 notes, 13 Keycloak users all equal |
