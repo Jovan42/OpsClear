@@ -109,9 +109,9 @@ export function createOrgAs(email: string, name: string, slug: string) {
   return tokenFor(email).then((token) => createOrgRequest(token, name, slug).then((body) => body.id));
 }
 
-/** Creates an org for `email` and immediately gives it a real (non-Paddle)
- *  subscription, so its OWNER can render past SubscriptionWall onto the actual
- *  org-management pages — every settings/members/invites test needs this. */
+/** Creates an org for `email` and immediately gives it a staged (non-Paddle)
+ *  subscription row. The org is still in its trial (ADR-0067): staging isn't paid
+ *  access. */
 export function createOrgWithSubscription(email: string, name: string, slug: string) {
   return tokenFor(email).then((token) =>
     createOrgRequest(token, name, slug).then((body) => cy.setUpOrgSubscription(body.id, token).then(() => body.id)),

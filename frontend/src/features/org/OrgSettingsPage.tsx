@@ -15,6 +15,7 @@ import { useCurrentOrg } from './OrgContext';
 import { useOrganisation, useUpdateOrganisation, useDeleteOrganisation, useOrgMembers } from './useOrganisation';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import SubscriptionSection from './SubscriptionSection';
+import TrialBillingNotice from './TrialBillingNotice';
 import PaddleBillingSection from './PaddleBillingSection';
 import BillingHistorySection from './BillingHistorySection';
 import IdPrefixesSection from './IdPrefixesSection';
@@ -355,6 +356,7 @@ export default function OrgSettingsPage() {
               {t('org:seeAllFeatures')}
             </Link>
           </div>
+          <TrialBillingNotice access={org.access} />
           <SubscriptionSection orgId={org.id} />
           <PaddleBillingSection orgId={org.id} />
         </section>

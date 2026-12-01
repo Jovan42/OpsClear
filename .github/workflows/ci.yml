@@ -536,6 +536,7 @@ jobs:
             # nothing, and Cypress just warns and moves on rather than failing).
             spec-pattern:
               - cypress/e2e/*.cy.ts
+              - cypress/e2e/free-trial/**/*.cy.ts
               - cypress/e2e/job-list/**/*.cy.ts
               - cypress/e2e/job-relationships/**/*.cy.ts
               - cypress/e2e/job-types/**/*.cy.ts

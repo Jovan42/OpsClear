@@ -53,9 +53,11 @@ function isMixedAddonChange(
 
 interface Props {
   orgId: string;
+  /** Called once a first checkout has completed and the payment is being confirmed (the paywall polls the org). */
+  onCheckoutCompleted?: () => void;
 }
 
-export default function SubscriptionSection({ orgId }: Props) {
+export default function SubscriptionSection({ orgId, onCheckoutCompleted }: Props) {
   const { t } = useTranslation('org');
   const { prefs } = usePreferences();
   const queryClient = useQueryClient();
@@ -307,6 +309,7 @@ export default function SubscriptionSection({ orgId }: Props) {
           onSuccess: () => {
             setAwaitingWebhook(true);
             setSaveSuccess(true);
+            onCheckoutCompleted?.();
           },
           onError: handleSaveError,
         },

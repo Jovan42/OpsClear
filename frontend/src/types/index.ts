@@ -228,13 +228,38 @@ export interface PendingApprovalResponse {
 
 export type OrgRole = 'OWNER' | 'ADMIN' | 'MEMBER';
 
+/**
+ * What an organisation can do right now (ADR-0067), evaluated by the backend in this order: internal, real Paddle
+ * billing (PAST_DUE included), a running trial, otherwise locked.
+ */
+export type OrgAccessState = 'INTERNAL' | 'PAID' | 'TRIAL' | 'LOCKED';
+
+/** `access` on the caller's own organisation (ADR-0067). `maxMembers` / `maxProjects` null = unlimited. */
+export interface OrgAccessResponse {
+  state: OrgAccessState;
+  trialEndsAt: string | null;
+  maxMembers: number | null;
+  maxProjects: number | null;
+  memberCount: number;
+  pendingInviteCount: number;
+  activeProjectCount: number;
+  /**
+   * The lock-out switch (ADR-0067 amendment). While false, a `LOCKED` org isn't blocked: it keeps every add-on and
+   * sees a "contact us" banner instead of the paywall, and trial texts say "contact us" instead of "Subscribe".
+   */
+  lockoutEnabled: boolean;
+}
+
 export interface OrganisationResponse {
   id: string;
   name: string;
   slug: string;
+  /** The org's creator, who is its one Owner (the Owner role can't be assigned or changed). */
   createdBy: string;
   createdByName: string | null;
   createdAt: string;
+  /** Set on the caller's own org (`/mine`, `GET /{id}`, create); left out of lists. */
+  access?: OrgAccessResponse;
 }
 
 /** ADR-0060: the org's friendly-ID prefixes, plus the next ID per type (a preview, not a reservation). */

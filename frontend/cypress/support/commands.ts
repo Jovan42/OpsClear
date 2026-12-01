@@ -159,11 +159,11 @@ Cypress.Commands.add('createKeycloakUser', (
 });
 
 /**
- * JOB-209: a freshly-created org has no subscription, which OrgRequiredRoute gates
- * behind SubscriptionWall — every non-billing org-management page is unreachable
- * until one exists. Calls the real, non-Paddle subscription endpoint
- * (PUT /organisations/{orgId}/subscription, exactly what "Save subscription" on that
- * wall itself calls) directly, the same way a real minimal-plan owner would, rather
+ * JOB-209: gives a freshly-created org a staged subscription row. (It was needed to get
+ * past the old subscription wall; since ADR-0067 a new org is in a trial and every page
+ * opens without one, but specs still use it to stage a plan.) Calls the real, non-Paddle
+ * subscription endpoint (PUT /organisations/{orgId}/subscription, what checkout
+ * completion calls) directly, the same way a real minimal-plan owner would, rather
  * than faking billing state — no external Paddle dependency either way, since this
  * endpoint never talks to Paddle itself. Must be called as the org's OWNER.
  */
@@ -259,8 +259,7 @@ declare global {
       /** First link containing `pathFragment` in the newest Mailpit email to `to`,
        *  polling until the email arrives (JOB-344). */
       mailpitLink(to: string, pathFragment: string): Chainable<string>;
-      /** Gives an org a real (non-Paddle) subscription so its OWNER can get past
-       *  SubscriptionWall onto the actual org-management pages (JOB-209). */
+      /** Gives an org a staged (non-Paddle) subscription row (JOB-209). */
       setUpOrgSubscription(orgId: string, ownerToken: string): Chainable<void>;
     }
   }

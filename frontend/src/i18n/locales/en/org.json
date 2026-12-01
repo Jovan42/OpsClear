@@ -201,5 +201,25 @@
     "RECURRING_SCHEDULING": "Auto-create jobs on a schedule",
     "JOB_LINKS": "Attach PRs, files, and docs to any job",
     "JOB_TYPES": "Classify jobs with per-project types"
+  },
+  "trial": {
+    "bannerOwner_one": "Trial: {{count}} day left",
+    "bannerOwner_other": "Trial: {{count}} days left",
+    "bannerSubscribe": "Subscribe",
+    "bannerContactUs": "Contact us at <email>{{email}}</email> to subscribe.",
+    "bannerEndingSoon_one": "Trial ends in {{count}} day",
+    "bannerEndingSoon_other": "Trial ends in {{count}} days",
+    "bannerEnded": "Your trial has ended. Contact <email>{{email}}</email> to keep using OpsClear.",
+    "billingTrialEnds": "Free trial, ends {{date}}",
+    "billingTrialEnded": "Your free trial ended on {{date}}.",
+    "billingContactUs": "Contact us at <email>{{email}}</email> to subscribe.",
+    "paywallOwnerTitle": "Your trial has ended",
+    "paywallOwnerText": "Your data is safe. Choose a plan to continue.",
+    "paywallMemberTitle": "Your organisation's trial has ended",
+    "paywallMemberAskOwner": "Ask <b>{{name}}</b> to subscribe.",
+    "paywallMemberAskOwnerNoName": "Ask your organisation owner to subscribe.",
+    "paywallMemberSafe": "Your data is safe. Everything is back as soon as the subscription is active.",
+    "paywallAccountSettings": "Account settings",
+    "paywallLogOut": "Log out"
   }
 }

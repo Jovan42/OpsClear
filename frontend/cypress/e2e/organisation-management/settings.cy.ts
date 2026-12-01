@@ -1,7 +1,6 @@
 // ADR-0049 Appendix §2 (Organisation Management — Settings). Uses cy.loginAs() per
-// docs/dev/process/E2E.md. Every org used here gets a real subscription via
-// cy.setUpOrgSubscription() immediately after creation, since /org/settings renders
-// SubscriptionWall (not the settings form) until one exists.
+// docs/dev/process/E2E.md. Every org used here gets a staged subscription via
+// cy.setUpOrgSubscription() immediately after creation.
 
 import { API, uniqueEmail, uniqueSlug, tokenFor, userIdFor, createOrgWithSubscription, addMember } from '../../support/orgApi';
 
