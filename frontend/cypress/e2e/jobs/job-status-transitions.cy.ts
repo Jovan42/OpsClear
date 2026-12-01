@@ -52,13 +52,14 @@ describe('Job Status Transitions & Blocking', () => {
           cy.contains('button', 'Block Job').click();
         });
         cy.contains('span', 'Blocked').should('be.visible');
-        cy.contains('Waiting on client').should('be.visible');
+        cy.get('[data-testid="blocked-banner"]').should('contain.text', 'Waiting on client');
 
-        // BLOCKED -> IN_PROGRESS: confirm modal.
+        // BLOCKED -> IN_PROGRESS: confirm modal. The banner goes; the reason stays in the job's
+        // status history, which a trial org sees (every add-on, ADR-0067).
         cy.contains('button', 'Unblock').click();
         cy.get('.z-50:visible').within(() => cy.contains('button', 'Unblock').click());
         cy.contains('span', 'In Progress').should('be.visible');
-        cy.contains('Waiting on client').should('not.exist');
+        cy.get('[data-testid="blocked-banner"]').should('not.exist');
 
         // IN_PROGRESS -> COMPLETED: confirm modal.
         cy.contains('button', 'Complete').click();

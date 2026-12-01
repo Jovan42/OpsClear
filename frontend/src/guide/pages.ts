@@ -193,6 +193,7 @@ export const GUIDE_PAGES: readonly GuidePageEntry[] = [
     'frontend/src/features/org/PaywallPage.tsx',
     'frontend/src/features/org/TrialBanner.tsx',
     'frontend/src/features/org/TrialBillingNotice.tsx',
+    'frontend/src/features/org/OrgBillingPlan.tsx',
     'frontend/src/components/OrgRequiredRoute.tsx',
     'frontend/src/components/UpgradeCard.tsx',
     'frontend/src/features/org/SubscriptionSection.tsx',

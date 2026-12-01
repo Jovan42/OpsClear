@@ -40,12 +40,14 @@ describe('Free trial banner (lock-out switch off)', () => {
         cy.contains('button', '+ New Milestone').should('be.visible');
         cy.contains('is not included in your plan').should('not.exist');
 
-        // The billing section says when the trial ends, above the plan picker
+        // The billing section says when the trial ends and to contact us. No plan picker or
+        // checkout while the switch is off: Paddle isn't live (ADR-0068)
         cy.visit('/org/settings');
         cy.get('[data-testid="trial-billing-notice"]')
           .should('contain.text', 'Free trial, ends ')
           .and('contain.text', 'Contact us at support@opsclear.app to subscribe.');
-        cy.contains('Base plan').should('be.visible');
+        cy.contains('Base plan').should('not.exist');
+        cy.contains('button', 'Continue to payment').should('not.exist');
       });
     });
     cy.deleteKeycloakUser(email);

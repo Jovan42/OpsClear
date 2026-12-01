@@ -42,6 +42,12 @@ describe('TrialBannerView', () => {
     expect(html).toContain('to keep using OpsClear.');
   });
 
+  it('tells an org that paid before that its subscription has ended', () => {
+    const html = render({ kind: 'subscriptionEnded' });
+    expect(html).toContain('Your subscription has ended. Contact ');
+    expect(html).not.toContain('Your trial');
+  });
+
   it('is translated to Serbian, with Serbian plurals', async () => {
     await i18n.changeLanguage('sr');
     expect(render({ kind: 'trial', days: 1, contactUs: true })).toContain('Probni period: još 1 dan');

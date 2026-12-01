@@ -67,6 +67,7 @@ import {
   syncTierPriceForE2E,
   API,
 } from '../../support/orgApi';
+import { reportLockoutOn } from '../../support/lockout';
 
 // Mirrors landing-page.cy.ts's own setRangeValue — React's controlled <input type=
 // "range"> only reacts to a real 'input' event dispatched after the native value
@@ -93,6 +94,8 @@ describe('Paddle Checkout — opening and abandoning', () => {
     // forever here, which is what broke this test on every run since JOB-230 merged.
     getCatalogAs(email).then((catalog) => syncTierPriceForE2E(catalog.tiers[0].id));
     createOrgWithSubscription(email, 'Falcon Corp', uniqueSlug()).then((orgId) => {
+      // A trial org: the checkout only shows with the lock-out switch on, which CI runs off
+      reportLockoutOn();
       cy.loginAs(email);
       cy.visit('/org/settings');
 

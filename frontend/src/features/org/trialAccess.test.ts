@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OrgAccessResponse, OrgAccessState } from '../../types';
-import { isOrgOwner, isPaywalled, trialBanner, trialDaysLeft } from './trialAccess';
+import type { OrgSubscriptionResponse } from '../../types';
+import { canStartCheckout, hadPaidSubscription, isOrgOwner, isPaywalled, trialBanner, trialDaysLeft } from './trialAccess';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
 const HOUR = 3_600_000;
@@ -81,6 +82,13 @@ describe('trialBanner', () => {
       expect(trialBanner(locked, false, NOW)).toEqual({ kind: 'trialEnded' });
     });
 
+    it('says the subscription ended, not the trial, for an org that paid before', () => {
+      const locked = access('LOCKED', { trialEndsAt: inMs(-40 * DAY) });
+      expect(trialBanner(locked, true, NOW, true)).toEqual({ kind: 'subscriptionEnded' });
+      expect(trialBanner(locked, false, NOW, true)).toEqual({ kind: 'subscriptionEnded' });
+      expect(trialBanner({ ...locked, lockoutEnabled: true }, true, NOW, true)).toBeNull();
+    });
+
     it('shows no banner once the lock-out switch is on: the paywall takes over', () => {
       const locked = access('LOCKED', { trialEndsAt: inMs(-DAY), lockoutEnabled: true });
       expect(trialBanner(locked, true, NOW)).toBeNull();
@@ -116,5 +124,36 @@ describe('isOrgOwner', () => {
     expect(isOrgOwner({ createdBy: 'u-1' }, 'u-2')).toBe(false);
     expect(isOrgOwner(null, 'u-1')).toBe(false);
     expect(isOrgOwner({ createdBy: 'u-1' }, null)).toBe(false);
+  });
+});
+
+describe('canStartCheckout', () => {
+  it('hides the checkout from trial and locked orgs while the lock-out switch is off', () => {
+    expect(canStartCheckout(access('TRIAL'))).toBe(false);
+    expect(canStartCheckout(access('LOCKED'))).toBe(false);
+  });
+
+  it('offers it to everyone once the lock-out switch is on', () => {
+    for (const state of ['TRIAL', 'LOCKED', 'PAID', 'INTERNAL'] as const) {
+      expect(canStartCheckout(access(state, { lockoutEnabled: true }))).toBe(true);
+    }
+  });
+
+  it('keeps it for paid and internal orgs while the switch is off, and before the org has loaded', () => {
+    expect(canStartCheckout(access('PAID'))).toBe(true);
+    expect(canStartCheckout(access('INTERNAL'))).toBe(true);
+    expect(canStartCheckout(null)).toBe(true);
+  });
+});
+
+describe('hadPaidSubscription', () => {
+  const sub = (overrides: Partial<OrgSubscriptionResponse>) =>
+    ({ paddleSubscriptionId: null, subscriptionStatus: null, ...overrides }) as OrgSubscriptionResponse;
+
+  it('is true only for a cancelled real Paddle subscription', () => {
+    expect(hadPaidSubscription(sub({ paddleSubscriptionId: 'sub_1', subscriptionStatus: 'CANCELED' }))).toBe(true);
+    expect(hadPaidSubscription(sub({ paddleSubscriptionId: 'sub_1', subscriptionStatus: 'ACTIVE' }))).toBe(false);
+    expect(hadPaidSubscription(sub({}))).toBe(false);
+    expect(hadPaidSubscription(null)).toBe(false);
   });
 });

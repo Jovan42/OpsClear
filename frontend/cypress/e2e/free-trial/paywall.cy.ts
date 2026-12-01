@@ -5,19 +5,12 @@
 // The backend's own 402s with the switch on are covered by OrgLockoutIntegrationTest.
 
 import { addMember, createOrgAs, uniqueEmail, uniqueSlug, userIdFor } from '../../support/orgApi';
+import { reportLockoutOn } from '../../support/lockout';
 
 const lockOrg = (orgId: string) =>
   cy.task('queryDb', {
     sql: "UPDATE organisations SET trial_ends_at = now() - interval '1 day' WHERE id = $1",
     params: [orgId],
-  });
-
-/** Reports the lock-out switch as on in every org response, as the backend would with it on. */
-const switchLockoutOn = () =>
-  cy.intercept('GET', '**/api/organisations/mine', (req) => {
-    req.continue((res) => {
-      if (res.body?.access) res.body.access.lockoutEnabled = true;
-    });
   });
 
 describe('Paywall for a locked org (lock-out switch on)', () => {
@@ -29,7 +22,7 @@ describe('Paywall for a locked org (lock-out switch on)', () => {
     createOrgAs(ownerEmail, 'Northwind Joinery', uniqueSlug()).then((orgId) => {
       userIdFor(memberEmail).then((memberId) => addMember(orgId, ownerEmail, memberId, 'MEMBER'));
       lockOrg(orgId);
-      switchLockoutOn();
+      reportLockoutOn();
 
       cy.loginAs(ownerEmail);
       cy.visit('/projects');
@@ -62,7 +55,7 @@ describe('Paywall for a locked org (lock-out switch on)', () => {
     cy.createKeycloakUser(email, 'Grace', 'Lin');
     createOrgAs(email, 'Northwind Joinery', uniqueSlug()).then((orgId) => {
       lockOrg(orgId);
-      switchLockoutOn();
+      reportLockoutOn();
 
       cy.loginAs(email);
       cy.visit('/settings');

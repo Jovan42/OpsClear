@@ -3,7 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/AuthContext';
 import { SUPPORT_EMAIL, supportMailto } from '../../utils/support';
 import { useCurrentOrg } from './OrgContext';
-import { isOrgOwner, trialBanner, type TrialBanner as TrialBannerState } from './trialAccess';
+import { hadPaidSubscription, isOrgOwner, trialBanner, type TrialBanner as TrialBannerState } from './trialAccess';
 
 const LINK_CLASS = 'font-medium underline hover:no-underline';
 
@@ -30,10 +30,11 @@ export function TrialBannerView({ banner }: Readonly<{ banner: TrialBannerState 
   } else if (banner.kind === 'trialEndingSoon') {
     content = t('trial.bannerEndingSoon', { count: banner.days });
   } else {
-    content = <Trans t={t} i18nKey="trial.bannerEnded" values={{ email: SUPPORT_EMAIL }} components={{ email }} />;
+    const key = banner.kind === 'subscriptionEnded' ? 'trial.bannerSubscriptionEnded' : 'trial.bannerEnded';
+    content = <Trans t={t} i18nKey={key} values={{ email: SUPPORT_EMAIL }} components={{ email }} />;
   }
 
-  const ended = banner.kind === 'trialEnded';
+  const ended = banner.kind === 'trialEnded' || banner.kind === 'subscriptionEnded';
   return (
     <div
       data-testid="trial-banner"
@@ -50,12 +51,12 @@ export function TrialBannerView({ banner }: Readonly<{ banner: TrialBannerState 
 
 /**
  * The trial countdown (ADR-0067, Decision 8) in the app layout: the Owner for the whole trial, admins and members in
- * the last 3 days, and everyone once a trial has ended while the lock-out switch is off. Nothing for paid and internal
+ * the last 3 days, and everyone once a trial (or a cancelled subscription) has ended while the lock-out switch is off. Nothing for paid and internal
  * orgs. See `trialBanner` for the rules.
  */
 export default function TrialBanner() {
   const { userId } = useAuth();
-  const { org } = useCurrentOrg();
-  const banner = trialBanner(org?.access, isOrgOwner(org, userId));
+  const { org, subscription } = useCurrentOrg();
+  const banner = trialBanner(org?.access, isOrgOwner(org, userId), new Date(), hadPaidSubscription(subscription));
   return banner ? <TrialBannerView banner={banner} /> : null;
 }

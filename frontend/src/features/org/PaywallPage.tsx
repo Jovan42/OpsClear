@@ -24,6 +24,7 @@ interface PaywallViewProps {
 /** The paywall for a given viewer; exported for the unit tests. */
 export function PaywallView({ orgId, ownerName, isOwner, onCheckoutCompleted }: Readonly<PaywallViewProps>) {
   const { t } = useTranslation('org');
+  usePageTitle(isOwner ? t('trial.paywallOwnerTitle') : t('trial.paywallMemberTitle'));
 
   if (isOwner) {
     return (
@@ -74,8 +75,6 @@ export function PaywallView({ orgId, ownerName, isOwner, onCheckoutCompleted }: 
  * webhook has unlocked it; then `OrgRequiredRoute` renders the page that was asked for.
  */
 export default function PaywallPage() {
-  const { t } = useTranslation('org');
-  usePageTitle(t('trial.paywallOwnerTitle'));
   const { userId } = useAuth();
   const [awaitingUnlock, setAwaitingUnlock] = useState(false);
   const { data: org } = useMyOrg(awaitingUnlock ? UNLOCK_POLL_MS : false);
