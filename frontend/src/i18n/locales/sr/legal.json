@@ -1,12 +1,14 @@
 {
   "common": {
     "draftBanner": "Nacrt, nije pregledan. Ovaj tekst nije pregledao pravnik, a podaci o kompaniji su rezervisana mesta. Ne oslanjajte se na njega.",
+    "comingSoonTitle": "U pripremi",
+    "comingSoonBody": "Završavamo ovu stranicu i uskoro ćemo je objaviti ovde. Do tada nam sva pitanja o njoj pišite na support@opsclear.app.",
     "lastUpdated": "Poslednje ažuriranje: {{date}}",
     "bindingNote": "Verzija ovog dokumenta na engleskom jeziku je merodavna. Srpska verzija je prevod radi lakšeg razumevanja.",
     "backToHome": "Nazad na početnu",
     "footerLabel": "Pravne informacije",
     "contactHeading": "Podaci o kompaniji i kontakt",
-    "contactBody": "[[LEGAL_ENTITY_NAME]], [[LEGAL_ENTITY_ADDRESS]]. Matični broj: [[REGISTRATION_NUMBER]]. PIB: [[TAX_NUMBER]]. Podrška: [[SUPPORT_EMAIL]]."
+    "contactBody": "[[LEGAL_ENTITY_NAME]], [[LEGAL_ENTITY_ADDRESS]]. Matični broj: [[REGISTRATION_NUMBER]]. PIB: [[TAX_NUMBER]]. Podrška: support@opsclear.app."
   },
   "links": {
     "terms": "Uslovi korišćenja",
@@ -22,7 +24,7 @@
       },
       {
         "heading": "2. Usluga",
-        "paragraphs": ["OpsClear je veb aplikacija za praćenje operativnog rada: poslova, njihovih statusa, blokada, beleški i odobrenja. Dostupne funkcije zavise od paketa i dodataka na koje je vaša organizacija pretplaćena."]
+        "paragraphs": ["OpsClear je veb aplikacija za praćenje operativnog rada: poslova, njihovih statusa, blokada, beleški i odobrenja. Dostupne funkcije zavise od paketa i dodataka koje vaša organizacija ima."]
       },
       {
         "heading": "3. Nalozi i organizacije",
@@ -39,23 +41,26 @@
         ]
       },
       {
-        "heading": "5. Pretplate i naplata",
+        "heading": "5. Probni period",
+        "paragraphs": ["Svaka nova organizacija dobija besplatan probni period od 30 dana, bez platne kartice. Kod za registraciju može dati probni period drugačije dužine. Tokom probnog perioda organizacija ima sve dodatke, najviše 5 članova (uključujući vlasnika) i najviše 3 aktivna projekta. Završeni projekti se ne računaju u ograničenje."]
+      },
+      {
+        "heading": "6. Plaćeni paketi i naplata",
         "paragraphs": [
-          "Plaćeni paketi naplaćuju se unapred za svaki period (mesečno ili godišnje) i obnavljaju se automatski dok ih ne otkažete. Cene se vide pri plaćanju.",
-          "Plaćanje obrađuje Paddle, koji je trgovac na zapisu (merchant of record) za vašu kupovinu. Paddle vam prodaje pretplatu, naplaćuje uplatu i poreze i izdaje račun. Pored ovih uslova, na kupovinu se primenjuju i Paddle-ovi uslovi za kupce."
+          "Plaćeni paketi još nisu dostupni. Kada plaćeni paketi budu dostupni, prodavaće se preko preprodavca (Paddle): Paddle vam prodaje pretplatu, naplaćuje uplatu i poreze i izdaje račun. Pored ovih uslova, na kupovinu se primenjuju i Paddle-ovi uslovi za kupce.",
+          "Plaćeni paketi naplaćuju se unapred za svaki period (mesečno ili godišnje) i obnavljaju se automatski dok ih ne otkažete. Cene se vide pri plaćanju."
         ]
       },
       {
-        "heading": "6. Probni period",
-        "paragraphs": ["Nove organizacije mogu dobiti besplatan probni period od 7 dana. Kada probni period istekne, za pristup je potrebna plaćena pretplata."]
-      },
-      {
         "heading": "7. Otkazivanje i povraćaj sredstava",
-        "paragraphs": ["Pretplatu možete otkazati u svakom trenutku u podešavanjima naplate vaše organizacije. Otkazivanje zaustavlja sledeće obnavljanje, a pristup traje do kraja plaćenog perioda. Povraćaj sredstava opisan je u našoj Politici povraćaja sredstava."]
+        "paragraphs": ["Kada imate plaćeni paket, možete ga otkazati u svakom trenutku u podešavanjima naplate vaše organizacije. Otkazivanje zaustavlja sledeće obnavljanje, a pristup traje do kraja plaćenog perioda. Povraćaj sredstava opisan je u našoj Politici povraćaja sredstava."]
       },
       {
         "heading": "8. Zaključavanje posle probnog perioda ili neplaćanja",
-        "paragraphs": ["Kada probni period istekne bez pretplate, ili plaćanje ne uspe i ne bude rešeno, organizacija se zaključava: članovi više ne mogu da koriste aplikaciju. Podaci se čuvaju ograničeno vreme kako biste mogli da se ponovo pretplatite i nastavite, a posle toga mogu biti obrisani."]
+        "paragraphs": [
+          "Zaključavanje važi tek kada plaćeni paketi budu dostupni. Do tada organizacija kojoj je istekao probni period nastavlja da radi. Kada plaćeni paketi postanu dostupni, poslaćemo vlasnicima email i dati najmanje 14 dana da se pretplate pre nego što se ijedna organizacija zaključa.",
+          "Posle toga, kada probni period istekne bez pretplate, ili se plaćena pretplata otkaže i njen period istekne, organizacija se zaključava: članovi više ne mogu da koriste aplikaciju dok se vlasnik ne pretplati. Zaključavanje ne briše nikakve podatke, a pretplata otključava organizaciju sa svim njenim sadržajem."
+        ]
       },
       {
         "heading": "9. Vaši podaci",
@@ -86,7 +91,7 @@
       },
       {
         "heading": "15. Kontakt",
-        "paragraphs": ["Pitanja o ovim uslovima: [[SUPPORT_EMAIL]]."]
+        "paragraphs": ["Pitanja o ovim uslovima: support@opsclear.app."]
       }
     ]
   },
@@ -95,7 +100,7 @@
     "sections": [
       {
         "heading": "1. Ko je odgovoran",
-        "paragraphs": ["Rukovalac podacima je [[LEGAL_ENTITY_NAME]], [[LEGAL_ENTITY_ADDRESS]] (matični broj [[REGISTRATION_NUMBER]]). Kontakt za pitanja o privatnosti: [[SUPPORT_EMAIL]]. Za sadržaj koji vaša organizacija unosi u poslove i beleške, rukovalac je vaša organizacija, a mi smo obrađivač u njeno ime."]
+        "paragraphs": ["Rukovalac podacima je [[LEGAL_ENTITY_NAME]], [[LEGAL_ENTITY_ADDRESS]] (matični broj [[REGISTRATION_NUMBER]]). Kontakt za pitanja o privatnosti: support@opsclear.app. Za sadržaj koji vaša organizacija unosi u poslove i beleške, rukovalac je vaša organizacija, a mi smo obrađivač u njeno ime."]
       },
       {
         "heading": "2. Šta prikupljamo",
@@ -104,14 +109,17 @@
           "Podatke o nalogu: ime i email adresu, i prijavu, preko našeg servisa za prijavu (Keycloak)",
           "Sadržaj: ono što vi i vaše kolege unesete u poslove, beleške, odobrenja i podešavanja",
           "Tehničke podatke: serverske logove kao što su IP adresa, pregledač, vreme i tražena stranica, radi bezbednosti i rešavanja problema",
-          "Podatke o naplati: čuva Paddle, naš pružalac plaćanja i trgovac na zapisu. Mi dobijamo status pretplate i podatke sa računa, ne broj vaše kartice"
+          "Izveštaje o greškama: kada nešto ne radi u aplikaciji, izveštaj o grešci, stranici ili zahtevu, vašem pregledaču i ID-jevima vašeg korisnika i organizacije. IP adrese se ne čuvaju uz njih",
+          "Listu za obaveštenje o pokretanju: ako se prijavite na stranici za rani pristup, vašu email adresu, vreme davanja saglasnosti, promo kod ako ste ga koristili, vaš jezik i kampanju preko koje ste došli (izvor, medij i naziv kampanje)",
+          "Podatke o naplati, kada plaćeni paketi budu dostupni: čuva ih naš preprodavac (Paddle), koji obrađuje plaćanja. Mi dobijamo status pretplate i podatke sa računa, ne broj vaše kartice"
         ]
       },
       {
         "heading": "3. Zašto i na kom pravnom osnovu",
         "paragraphs": [
           "Da pružimo uslugu za koju ste se prijavili (izvršenje ugovora sa vama): nalozi, poslovi, obaveštenja, status naplate.",
-          "Da usluga bude bezbedna i ispravna (naš legitimni interes): logovi, sprečavanje zloupotrebe, ispravljanje grešaka.",
+          "Da usluga bude bezbedna i ispravna (naš legitimni interes): logovi, izveštaji o greškama, rezervne kopije, sprečavanje zloupotrebe, ispravljanje grešaka.",
+          "Da vam pošaljemo email kada OpsClear bude pokrenut (vaša saglasnost): lista za obaveštenje o pokretanju. Saglasnost možete povući u svakom trenutku pisanjem na support@opsclear.app, a mi ćemo obrisati vašu adresu.",
           "Da ispunimo zakonske obaveze, kao što su poreske i računovodstvene evidencije."
         ]
       },
@@ -120,17 +128,23 @@
         "paragraphs": ["Koristimo ove podobrađivače:"],
         "items": [
           "DigitalOcean: hosting, u regionu [[HOSTING_REGION]]",
-          "Paddle: plaćanja, fakturisanje i porezi",
-          "[[SMTP_PROVIDER]]: slanje emailova, kao što su potvrda adrese i pozivnice"
+          "Brevo: slanje emailova, kao što su potvrda adrese, pozivnice i obaveštenja",
+          "Sentry: praćenje grešaka, u EU. Dobija samo izveštaje o greškama",
+          "Cloudflare: rezervne kopije baze podataka, u R2 skladištu pod jurisdikcijom EU, čuvaju se 30 dana",
+          "Paddle: plaćanja, fakturisanje i porezi, kada plaćeni paketi budu dostupni"
         ]
       },
       {
         "heading": "5. Koliko dugo čuvamo podatke",
-        "paragraphs": ["Podatke o nalogu i sadržaj čuvamo dok vaša organizacija ima nalog. Kada se organizacija obriše ili prestane da važi, brišemo njene podatke u roku od [[RETENTION_PERIOD]], osim onoga što zakon traži da čuvamo, kao što su računi. Logovi se čuvaju kratko."]
+        "paragraphs": [
+          "Podatke o nalogu i sadržaj čuvamo dok vaša organizacija ima nalog. Kada se organizacija obriše, brišemo njene podatke u roku od [[RETENTION_PERIOD]], osim onoga što zakon traži da čuvamo, kao što su računi. Logovi se čuvaju kratko.",
+          "Rezervne kopije baze podataka čuvaju se 30 dana, a zatim se automatski brišu.",
+          "Listu za obaveštenje o pokretanju čuvamo dok ne pošaljemo email o pokretanju i još 6 meseci posle toga, ili dok ne zatražite brisanje svoje adrese, šta god nastupi pre."
+        ]
       },
       {
         "heading": "6. Vaša prava",
-        "paragraphs": ["Prema GDPR-u (i zakonu o zaštiti podataka o ličnosti Srbije) možete tražiti pristup podacima, ispravku, brisanje, kopiju u prenosivom formatu, ograničenje obrade ili uložiti prigovor na obradu. Za sada te zahteve šaljite emailom na [[SUPPORT_EMAIL]], a mi ćemo odgovoriti u roku od mesec dana. Možete se žaliti i nadležnom organu za zaštitu podataka."]
+        "paragraphs": ["Prema GDPR-u (i Zakonu o zaštiti podataka o ličnosti Srbije, ZZPL) možete tražiti pristup podacima, ispravku, brisanje, kopiju u prenosivom formatu, ograničenje obrade ili uložiti prigovor na obradu. Za sada te zahteve šaljite emailom na support@opsclear.app, a mi ćemo odgovoriti u roku od mesec dana. Možete se žaliti i nadležnom organu za zaštitu podataka."]
       },
       {
         "heading": "7. Kolačići",
@@ -138,7 +152,7 @@
       },
       {
         "heading": "8. Izmene i kontakt",
-        "paragraphs": ["Ažuriraćemo ovu politiku ako se promeni ono što radimo i obavestiti vas o bitnim izmenama. Pitanja: [[SUPPORT_EMAIL]]."]
+        "paragraphs": ["Ažuriraćemo ovu politiku ako se promeni ono što radimo i obavestiti vas o bitnim izmenama. Pitanja: support@opsclear.app."]
       }
     ]
   },
@@ -146,24 +160,28 @@
     "title": "Politika otkazivanja i povraćaja sredstava",
     "sections": [
       {
-        "heading": "1. Otkazivanje u svakom trenutku",
+        "heading": "1. Kada ova politika važi",
+        "paragraphs": ["Ova politika važi kada plaćeni paketi budu dostupni. Do tada se OpsClear nudi kao besplatan probni period i ništa se ne naplaćuje."]
+      },
+      {
+        "heading": "2. Otkazivanje u svakom trenutku",
         "paragraphs": ["Pretplatu možete otkazati u svakom trenutku u podešavanjima naplate vaše organizacije. Otkazivanje zaustavlja sledeće obnavljanje. Pristup traje do kraja perioda koji ste već platili."]
       },
       {
-        "heading": "2. Nema povraćaja za plaćene periode",
-        "paragraphs": ["Osim tamo gde to zahteva zakon ili uslovi našeg prodavca, ne vraćamo novac za već plaćen period, bez obzira na to da li ste koristili uslugu tokom njega."]
+        "heading": "3. Nema povraćaja za plaćene periode",
+        "paragraphs": ["Osim tamo gde to zahteva zakon ili uslovi preprodavca (Paddle), ne vraćamo novac za već plaćen period, bez obzira na to da li ste koristili uslugu tokom njega."]
       },
       {
-        "heading": "3. Probajte pre plaćanja",
-        "paragraphs": ["Svaka nova organizacija može koristiti besplatan probni period od 7 dana, i tako proveriti da li vam OpsClear odgovara pre plaćanja."]
+        "heading": "4. Probajte pre plaćanja",
+        "paragraphs": ["Svaka nova organizacija dobija besplatan probni period od 30 dana, bez platne kartice, i tako proverava da li joj OpsClear odgovara pre plaćanja."]
       },
       {
-        "heading": "4. Paddle i vaša zakonska prava",
-        "paragraphs": ["Paddle je trgovac na zapisu za vašu kupovinu. Njegovi uslovi za kupce mogu vam dati prava, kao što je zakonski rok za odustanak u nekim regionima, a Paddle može odobriti povraćaj u skladu sa njima. Ništa u ovoj politici ne ograničava prava koja imate po zakonu."]
+        "heading": "5. Paddle i vaša zakonska prava",
+        "paragraphs": ["Pretplatu kupujete od preprodavca (Paddle). Njegovi uslovi za kupce mogu vam dati prava, kao što je zakonski rok za odustanak u nekim regionima, a Paddle može odobriti povraćaj u skladu sa njima. Ništa u ovoj politici ne ograničava prava koja imate po zakonu."]
       },
       {
-        "heading": "5. Kontakt",
-        "paragraphs": ["Pitanja o naplati: [[SUPPORT_EMAIL]]."]
+        "heading": "6. Kontakt",
+        "paragraphs": ["Pitanja o naplati: support@opsclear.app."]
       }
     ]
   }

@@ -1,12 +1,14 @@
 {
   "common": {
     "draftBanner": "Draft, not yet reviewed. This text has not been reviewed by a lawyer and the company details are placeholders. Don't rely on it.",
+    "comingSoonTitle": "Being finalised",
+    "comingSoonBody": "We're finishing this page and will publish it here soon. Until then, write to support@opsclear.app with any question about it.",
     "lastUpdated": "Last updated: {{date}}",
     "bindingNote": "The English version of this document is the binding one. The Serbian version is a translation for convenience.",
     "backToHome": "Back to home",
     "footerLabel": "Legal",
     "contactHeading": "Company and contact details",
-    "contactBody": "[[LEGAL_ENTITY_NAME]], [[LEGAL_ENTITY_ADDRESS]]. Registration number: [[REGISTRATION_NUMBER]]. Tax number: [[TAX_NUMBER]]. Support: [[SUPPORT_EMAIL]]."
+    "contactBody": "[[LEGAL_ENTITY_NAME]], [[LEGAL_ENTITY_ADDRESS]]. Registration number: [[REGISTRATION_NUMBER]]. Tax number: [[TAX_NUMBER]]. Support: support@opsclear.app."
   },
   "links": {
     "terms": "Terms of Service",
@@ -22,7 +24,7 @@
       },
       {
         "heading": "2. The service",
-        "paragraphs": ["OpsClear is a web application for tracking operational work: jobs, their statuses, blockages, notes and approvals. Features depend on the plan and add-ons your organisation subscribes to."]
+        "paragraphs": ["OpsClear is a web application for tracking operational work: jobs, their statuses, blockages, notes and approvals. Features depend on the plan and add-ons your organisation has."]
       },
       {
         "heading": "3. Accounts and organisations",
@@ -39,23 +41,26 @@
         ]
       },
       {
-        "heading": "5. Subscriptions and billing",
+        "heading": "5. Free trial",
+        "paragraphs": ["Every new organisation gets a free trial of 30 days, with no card needed. A sign-up code may give a different trial length. During the trial the organisation has every add-on, up to 5 members (including the owner) and up to 3 active projects. Completed projects don't count towards the limit."]
+      },
+      {
+        "heading": "6. Paid plans and billing",
         "paragraphs": [
-          "Paid plans are billed in advance for each billing period (monthly or yearly) and renew automatically until cancelled. Prices are shown at checkout.",
-          "Payments are handled by Paddle, which is the merchant of record for your purchase. Paddle sells the subscription to you, collects the payment and any taxes, and issues the invoice. Paddle's buyer terms apply to the purchase, in addition to these terms."
+          "Paid plans aren't available yet. When paid plans are available, they will be sold through Paddle as merchant of record: Paddle sells the subscription to you, collects the payment and any taxes, and issues the invoice. Paddle's buyer terms apply to the purchase, in addition to these terms.",
+          "Paid plans are billed in advance for each billing period (monthly or yearly) and renew automatically until cancelled. Prices are shown at checkout."
         ]
       },
       {
-        "heading": "6. Free trial",
-        "paragraphs": ["New organisations may get a free trial of 7 days. When the trial ends, access requires a paid subscription."]
-      },
-      {
         "heading": "7. Cancellation and refunds",
-        "paragraphs": ["You can cancel at any time from your organisation's billing settings. Cancelling stops the next renewal, and access continues until the end of the period you paid for. Refunds are described in our Refund policy."]
+        "paragraphs": ["Once you have a paid plan, you can cancel at any time from your organisation's billing settings. Cancelling stops the next renewal, and access continues until the end of the period you paid for. Refunds are described in our Refund policy."]
       },
       {
         "heading": "8. Lock-out after the trial or non-payment",
-        "paragraphs": ["When the trial ends without a subscription, or a payment fails and isn't fixed, the organisation is locked: members can no longer use the app. Data is kept for a limited time so you can resubscribe and carry on, and may be deleted after that."]
+        "paragraphs": [
+          "Lock-out applies only once paid plans are available. Until then, an organisation whose trial has ended keeps working. When paid plans open, we will email owners and give at least 14 days to subscribe before any organisation is locked.",
+          "After that, when the trial ends without a subscription, or a paid subscription is cancelled and its period runs out, the organisation is locked: members can no longer use the app until the owner subscribes. Locking doesn't delete any data, and subscribing unlocks the organisation with everything in it."
+        ]
       },
       {
         "heading": "9. Your data",
@@ -86,7 +91,7 @@
       },
       {
         "heading": "15. Contact",
-        "paragraphs": ["Questions about these terms: [[SUPPORT_EMAIL]]."]
+        "paragraphs": ["Questions about these terms: support@opsclear.app."]
       }
     ]
   },
@@ -95,7 +100,7 @@
     "sections": [
       {
         "heading": "1. Who is responsible",
-        "paragraphs": ["The data controller is [[LEGAL_ENTITY_NAME]], [[LEGAL_ENTITY_ADDRESS]] (registration number [[REGISTRATION_NUMBER]]). Contact for privacy questions: [[SUPPORT_EMAIL]]. For the content your organisation puts into jobs and notes, your organisation is the controller and we act as its processor."]
+        "paragraphs": ["The data controller is [[LEGAL_ENTITY_NAME]], [[LEGAL_ENTITY_ADDRESS]] (registration number [[REGISTRATION_NUMBER]]). Contact for privacy questions: support@opsclear.app. For the content your organisation puts into jobs and notes, your organisation is the controller and we act as its processor."]
       },
       {
         "heading": "2. What we collect",
@@ -104,14 +109,17 @@
           "Account data: your name and email address, and your sign-in, handled through our login service (Keycloak)",
           "Content: what you and your colleagues put into jobs, notes, approvals and settings",
           "Technical data: server logs such as IP address, browser, time and requested page, used for security and troubleshooting",
-          "Billing data: held by Paddle, our payment provider and merchant of record. We receive the subscription status and invoice details, not your card number"
+          "Error reports: when something breaks in the app, a report of the error, the page or request, your browser, and your user and organisation IDs. IP addresses aren't stored with them",
+          "The launch waitlist: if you sign up on the early access page, your email address, when you gave consent, the promo code if you used one, your language and the campaign that brought you (source, medium and campaign name)",
+          "Billing data, once paid plans are available: held by Paddle, our payment provider and merchant of record. We receive the subscription status and invoice details, not your card number"
         ]
       },
       {
         "heading": "3. Why, and on what legal basis",
         "paragraphs": [
           "To provide the service you signed up for (performing our contract with you): accounts, jobs, notifications, billing status.",
-          "To keep the service secure and working (our legitimate interest): logs, abuse prevention, fixing errors.",
+          "To keep the service secure and working (our legitimate interest): logs, error reports, backups, abuse prevention, fixing errors.",
+          "To email you when OpsClear launches (your consent): the launch waitlist. You can withdraw consent at any time by writing to support@opsclear.app, and we delete your address.",
           "To meet legal obligations such as tax and accounting records."
         ]
       },
@@ -120,17 +128,23 @@
         "paragraphs": ["We use these sub-processors:"],
         "items": [
           "DigitalOcean: hosting, in the [[HOSTING_REGION]] region",
-          "Paddle: payments, invoicing and taxes",
-          "[[SMTP_PROVIDER]]: sending emails such as verification and invitations"
+          "Brevo: sending emails such as address verification, invitations and notifications",
+          "Sentry: error tracking, in the EU. It receives error reports only",
+          "Cloudflare: database backups, stored in an R2 bucket under EU jurisdiction and kept for 30 days",
+          "Paddle: payments, invoicing and taxes, once paid plans are available"
         ]
       },
       {
         "heading": "5. How long we keep it",
-        "paragraphs": ["We keep account and content data while your organisation has an account. After an organisation is deleted or lapses, we delete its data within [[RETENTION_PERIOD]], except what the law requires us to keep, such as invoices. Logs are kept for a short period."]
+        "paragraphs": [
+          "We keep account and content data while your organisation has an account. After an organisation is deleted, we delete its data within [[RETENTION_PERIOD]], except what the law requires us to keep, such as invoices. Logs are kept for a short period.",
+          "Database backups are kept for 30 days, then deleted automatically.",
+          "The launch waitlist is kept until we send the launch email and for 6 months after it, or until you ask us to delete your address, whichever comes first."
+        ]
       },
       {
         "heading": "6. Your rights",
-        "paragraphs": ["Under the GDPR (and Serbia's data protection law) you can ask for access to your data, correction, deletion, a copy in a portable format, restriction or objection to processing. For now, send these requests by email to [[SUPPORT_EMAIL]] and we will answer within one month. You can also complain to your data protection authority."]
+        "paragraphs": ["Under the GDPR (and Serbia's data protection law, ZZPL) you can ask for access to your data, correction, deletion, a copy in a portable format, restriction or objection to processing. For now, send these requests by email to support@opsclear.app and we will answer within one month. You can also complain to your data protection authority."]
       },
       {
         "heading": "7. Cookies",
@@ -138,7 +152,7 @@
       },
       {
         "heading": "8. Changes and contact",
-        "paragraphs": ["We will update this policy if what we do changes, and tell you about material changes. Questions: [[SUPPORT_EMAIL]]."]
+        "paragraphs": ["We will update this policy if what we do changes, and tell you about material changes. Questions: support@opsclear.app."]
       }
     ]
   },
@@ -146,24 +160,28 @@
     "title": "Refund and cancellation policy",
     "sections": [
       {
-        "heading": "1. Cancel anytime",
+        "heading": "1. When this policy applies",
+        "paragraphs": ["This policy applies once paid plans are available. Until then, OpsClear is offered as a free trial and nothing is charged."]
+      },
+      {
+        "heading": "2. Cancel anytime",
         "paragraphs": ["You can cancel your subscription at any time from your organisation's billing settings. Cancelling stops the next renewal. Access continues until the end of the period you have already paid for."]
       },
       {
-        "heading": "2. No refunds for paid periods",
-        "paragraphs": ["Except where required by law or by our reseller's terms, we don't refund a billing period that has already been paid, whether or not you used the service during it."]
+        "heading": "3. No refunds for paid periods",
+        "paragraphs": ["Except where required by law or by our reseller's (Paddle's) terms, we don't refund a billing period that has already been paid, whether or not you used the service during it."]
       },
       {
-        "heading": "3. Try before you pay",
-        "paragraphs": ["Every new organisation can use a 7-day free trial, which is the way to find out whether OpsClear fits before you pay."]
+        "heading": "4. Try before you pay",
+        "paragraphs": ["Every new organisation gets a 30-day free trial, with no card needed. It's the way to find out whether OpsClear fits before you pay."]
       },
       {
-        "heading": "4. Paddle and your legal rights",
+        "heading": "5. Paddle and your legal rights",
         "paragraphs": ["Paddle is the merchant of record for your purchase. Its buyer terms may give you rights, such as a statutory withdrawal period in some regions, and Paddle may grant a refund in line with them. Nothing in this policy limits rights you have by law."]
       },
       {
-        "heading": "5. Contact",
-        "paragraphs": ["Billing questions: [[SUPPORT_EMAIL]]."]
+        "heading": "6. Contact",
+        "paragraphs": ["Billing questions: support@opsclear.app."]
       }
     ]
   }

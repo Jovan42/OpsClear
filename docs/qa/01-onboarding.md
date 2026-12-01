@@ -500,7 +500,7 @@ judged in Luka's scenarios in the other area files.
 - [ ] Luka's menu says **Kontaktirajte podršku** on one line, readable in the dark theme
 
 ## ONB-35 The legal pages open logged out and are linked
-**As:** Visitor (not signed in, a private window) · **Day:** 1 · **Needs:** nothing. JOB-420 draft pages: the "Draft, not yet reviewed" banner and `[[…]]` placeholders are expected until the texts are final.
+**As:** Visitor (not signed in, a private window) · **Day:** 1 · **Needs:** nothing. While the texts are a draft (a `[[…]]` placeholder is left or they aren't reviewed, JOB-450), prod shows a "Being finalised" page on each route instead of the text; a local `npm run dev` shows the text with the "Draft, not yet reviewed" banner. Once the texts are final, both show the full text without the banner.
 
 1. Open the landing page and scroll to the footer. Click **Terms of Service**, go back, then **Privacy Policy**, go back, then **Refund policy**.
 2. Open **Features** and, at the bottom, click each of the three links. Do the same on **Guide**.
@@ -508,7 +508,8 @@ judged in Luka's scenarios in the other area files.
 4. Start **Register** from the landing page and read the text above the **Register** button. Click both links.
 5. As Ana, open **Account settings** and scroll to the bottom.
 
-- [ ] Each page opens without signing in, with a title, a "Last updated" date, the draft banner, the note that the English version is binding, and the company details section
+- [ ] Each page opens without signing in. On prod while the texts are a draft: the page title, "Being finalised" and support@opsclear.app, and no `[[…]]` placeholder anywhere. Otherwise: a title, a "Last updated" date, the note that the English version is binding, and the company details section (with the draft banner only while the texts are a draft)
+- [ ] Where the full text shows: the Terms give a 30-day trial with 5 members and 3 active projects, and say paid plans and lock-out come later; the Privacy Policy lists DigitalOcean, Brevo, Sentry, Cloudflare and Paddle, the launch waitlist (kept until the launch email plus 6 months), 30-day backups and support@opsclear.app; the Refund policy says it applies once paid plans are available
 - [ ] The landing footer, **Features** and **Guide** each show the three links, and they open the right pages
 - [ ] On a phone the text fits the screen with no sideways scrolling, in light and dark mode
 - [ ] Serbian shows the full page in Serbian, still saying the English version is binding
