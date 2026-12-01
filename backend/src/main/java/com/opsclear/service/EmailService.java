@@ -1,5 +1,7 @@
 package com.opsclear.service;
 
+import com.opsclear.exception.ErrorMessages;
+import jakarta.mail.MessagingException;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
@@ -7,16 +9,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -29,9 +35,12 @@ import java.util.Locale;
  * support footer naming it. When it's blank (dev, tests, CI), there's no Reply-To header and no footer. A set but
  * malformed address stops the application at startup.
  *
- * <p>Sending is best-effort: a failure is logged at WARN with the invite ID only and never thrown, because the
+ * <p>Invite sending is best-effort: a failure is logged at WARN with the invite ID only and never thrown, because the
  * invite is already saved and owners/admins can always copy the link instead. The recipient's address and the
  * token are never logged, and neither is the exception message, since SMTP errors can contain the address.
+ *
+ * <p>Trial emails (ADR-0067) throw on failure instead, so the daily {@code TrialEmailJob} doesn't record them as sent
+ * and tries again the next day. The caller logs only the exception class, for the same reason.
  */
 @Service
 @Slf4j
@@ -42,7 +51,7 @@ public class EmailService {
 
     private static final Locale EN = Locale.ENGLISH;
     private static final Locale SR = Locale.forLanguageTag("sr-Latn");
-    // The invitee's time zone is unknown, so the expiry shows date and time with an explicit UTC
+    // The recipient's time zone is unknown, so dates show date and time with an explicit UTC
     private static final DateTimeFormatter EN_DATE = DateTimeFormatter.ofPattern("MMMM d, yyyy, HH:mm 'UTC'", EN);
     private static final DateTimeFormatter SR_DATE = DateTimeFormatter.ofPattern("d.M.yyyy. 'u' HH:mm 'UTC'", SR);
 
@@ -105,24 +114,110 @@ public class EmailService {
                     .build().toUriString();
             String expiry = (serbian ? SR_DATE : EN_DATE).format(email.expiresAt().atZone(ZoneOffset.UTC));
 
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-            helper.setFrom(from, fromName);
-            if (hasReplyTo()) {
-                // Same display name as From, like Keycloak's replyToDisplayName
-                helper.setReplyTo(replyTo, fromName);
-            }
-            helper.setTo(email.to());
-            helper.setSubject(text("invite.subject", locale, email.orgName()));
-            helper.setText(
+            mailSender.send(message(email.to(), text("invite.subject", locale, email.orgName()),
                     inviteText(locale, email.inviterName(), email.orgName(), link, expiry),
-                    inviteHtml(locale, email.inviterName(), email.orgName(), link, expiry));
-            mailSender.send(message);
+                    inviteHtml(locale, email.inviterName(), email.orgName(), link, expiry)));
             log.info("Invite email sent for invite {}", email.inviteId());
         } catch (Exception e) {
             log.warn("Invite email for invite {} could not be sent ({})", email.inviteId(),
                     e.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * "Your trial ends on &lt;date&gt;" to one owner (ADR-0067). Unlike invites, a failure is thrown (with the org ID,
+     * never the address), so the caller doesn't record the email as sent and the next daily run tries again.
+     */
+    public void sendTrialEnding(TrialEmail email) {
+        Locale locale = locale(email.language());
+        String endsAt = dateFormat(locale).format(email.trialEndsAt().atZone(ZoneOffset.UTC));
+        List<Paragraph> body = List.of(
+                new Paragraph("trialEnding.body", endsAt),
+                email.lockoutEnabled()
+                        ? new Paragraph("trialEnding.subscribe", null)
+                        : contact("trialEnding.contact"));
+        sendTrial(email, locale, "trialEnding", body);
+    }
+
+    /**
+     * "Your trial has ended, your data is safe" to one owner (ADR-0067). While the lock-out is off it says, neutrally,
+     * that the org keeps working, and ends with a question line instead of asking to subscribe. Failures are thrown,
+     * like {@link #sendTrialEnding}.
+     */
+    public void sendTrialEnded(TrialEmail email) {
+        Locale locale = locale(email.language());
+        List<Paragraph> body = email.lockoutEnabled()
+                ? List.of(new Paragraph("trialEnded.body", null), new Paragraph("trialEnded.subscribe", null))
+                : List.of(new Paragraph("trialEnded.bodyOpen", null), contact("trialEnded.questions"));
+        sendTrial(email, locale, "trialEnded", body);
+    }
+
+    private void sendTrial(TrialEmail email, Locale locale, String kind, List<Paragraph> body) {
+        // The billing section of the org settings page, like the SUBSCRIPTION_PAST_DUE notification's link
+        String link = UriComponentsBuilder.fromUriString(baseUrl).pathSegment("org", "settings").fragment("billing")
+                .build().toUriString();
+        String action = text(email.lockoutEnabled() ? "trial.subscribeAction" : "trial.viewAction", locale);
+        try {
+            mailSender.send(message(email.to(), text(kind + ".subject", locale, email.orgName()),
+                    trialText(locale, body, link), trialHtml(locale, body, action, link)));
+        } catch (MessagingException | UnsupportedEncodingException e) {
+            throw new MailPreparationException("Trial email for org " + email.orgId() + " could not be built ("
+                    + e.getClass().getSimpleName() + ")");
+        }
+        log.info("Trial email {} sent for org {}", kind, email.orgId());
+    }
+
+    private String trialText(Locale locale, List<Paragraph> body, String link) {
+        List<String> paragraphs = new ArrayList<>();
+        paragraphs.add(text("trial.greeting", locale));
+        body.forEach(p -> paragraphs.add(text(p.key(), locale, p.arg())));
+        paragraphs.add(text("trial.linkIntro", locale) + "\n" + link);
+        return String.join("\n\n", paragraphs)
+                + (hasReplyTo() ? "\n\n" + text("footer.support", locale, replyTo) : "") + "\n";
+    }
+
+    // Same layout as the invite email. The last body paragraph keeps the larger gap above the button.
+    private String trialHtml(Locale locale, List<Paragraph> body, String action, String link) {
+        String href = HtmlUtils.htmlEscape(link);
+        StringBuilder html = new StringBuilder(HTML_START)
+                .append("<p style=\"margin:0 0 16px;\">").append(text("trial.greeting", locale)).append("</p>");
+        for (int i = 0; i < body.size(); i++) {
+            Paragraph p = body.get(i);
+            // The only arguments are ours (a formatted date, the support address), so nothing needs escaping
+            Object arg = p.mailto() ? mailto(p.arg()) : p.arg();
+            html.append("<p style=\"margin:0 0 ").append(i == body.size() - 1 ? "24px" : "16px").append(";\">")
+                    .append(text(p.key(), locale, arg)).append("</p>");
+        }
+        return html.append(button(href, action))
+                .append("<p style=\"").append(SMALL_GREY).append(" margin:").append(hasReplyTo() ? "0 0 16px" : "0")
+                .append(";\">").append(text("trial.linkFallback", locale))
+                .append("<br><span style=\"word-break:break-all;\">").append(href).append("</span></p>")
+                .append(supportFooterHtml(locale))
+                .append(HTML_END)
+                .toString();
+    }
+
+    // The contact line while the lock-out is off (ADR-0067 amendment). With a Reply-To, "reply to this email": the
+    // support footer right below already names the address. Without one, replies would go to the no-reply sender, so
+    // it names the support address instead.
+    private Paragraph contact(String key) {
+        return hasReplyTo() ? new Paragraph(key + ".reply", null)
+                : new Paragraph(key + ".write", ErrorMessages.SUPPORT_EMAIL, true);
+    }
+
+    private MimeMessage message(String to, String subject, String plainText, String html)
+            throws MessagingException, UnsupportedEncodingException {
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+        helper.setFrom(from, fromName);
+        if (hasReplyTo()) {
+            // Same display name as From, like Keycloak's replyToDisplayName
+            helper.setReplyTo(replyTo, fromName);
+        }
+        helper.setTo(to);
+        helper.setSubject(subject);
+        helper.setText(plainText, html);
+        return message;
     }
 
     private String inviteText(Locale locale, String inviter, String org, String link, String expiry) {
@@ -143,9 +238,7 @@ public class EmailService {
         return HTML_START
                 + "<p style=\"margin:0 0 16px;\">" + html("invite.greeting", locale) + "</p>"
                 + "<p style=\"margin:0 0 24px;\">" + html("invite.body", locale, inviter, org) + "</p>"
-                + "<p style=\"margin:0 0 24px;\"><a href=\"" + href + "\" style=\"display:inline-block;"
-                + " background-color:#059669; color:#ffffff; font-weight:600; text-decoration:none; padding:12px 24px;"
-                + " border-radius:8px;\">" + html("invite.action", locale) + "</a></p>"
+                + button(href, html("invite.action", locale))
                 + "<p style=\"" + SMALL_GREY + " margin:0 0 16px;\">" + html("invite.linkFallback", locale)
                 + "<br><span style=\"word-break:break-all;\">" + href + "</span></p>"
                 + "<p style=\"" + SMALL_GREY + " margin:0 0 16px;\">" + html("invite.expiry", locale, expiry) + "</p>"
@@ -160,14 +253,33 @@ public class EmailService {
         if (!hasReplyTo()) {
             return "";
         }
-        String address = HtmlUtils.htmlEscape(replyTo);
-        String mailto = "<a href=\"mailto:" + address + "\" style=\"color:#059669;\">" + address + "</a>";
         return "<p style=\"" + SMALL_GREY + " margin:0;\">"
-                + messages.getMessage("footer.support", new Object[] {mailto}, locale) + "</p>";
+                + messages.getMessage("footer.support", new Object[] {mailto(replyTo)}, locale) + "</p>";
+    }
+
+    // The green call-to-action button, a link styled inline
+    private static String button(String href, String label) {
+        return "<p style=\"margin:0 0 24px;\"><a href=\"" + href + "\" style=\"display:inline-block;"
+                + " background-color:#059669; color:#ffffff; font-weight:600; text-decoration:none; padding:12px 24px;"
+                + " border-radius:8px;\">" + label + "</a></p>";
+    }
+
+    private static String mailto(String address) {
+        String escaped = HtmlUtils.htmlEscape(address);
+        return "<a href=\"mailto:" + escaped + "\" style=\"color:#059669;\">" + escaped + "</a>";
     }
 
     private boolean hasReplyTo() {
         return !replyTo.isEmpty();
+    }
+
+    // en unless the language is sr
+    private static Locale locale(String language) {
+        return SERBIAN.equals(language) ? SR : EN;
+    }
+
+    private static DateTimeFormatter dateFormat(Locale locale) {
+        return SR.equals(locale) ? SR_DATE : EN_DATE;
     }
 
     private String text(String key, Locale locale, Object... args) {
@@ -188,5 +300,13 @@ public class EmailService {
         // Apostrophes are always written as '' in the bundles, with or without arguments.
         source.setAlwaysUseMessageFormat(true);
         return source;
+    }
+
+    // One body paragraph of a trial email: a bundle key, its only argument (or null for none), and whether the
+    // argument is an address shown as a mailto: link in the HTML part
+    private record Paragraph(String key, String arg, boolean mailto) {
+        Paragraph(String key, String arg) {
+            this(key, arg, false);
+        }
     }
 }
