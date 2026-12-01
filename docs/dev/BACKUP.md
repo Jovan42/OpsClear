@@ -365,4 +365,4 @@ Fill in a row after every real test (do one after setup, then about every 6 mont
 | Date | Tested by | Dumps | Size | Duration | Result |
 |---|---|---|---|---|---|
 | 2026-11-25 | JOB-421 (local only: dev database, local S3-compatible store, throwaway postgres:16) | opsclear and keycloak dumps | n/a | n/a | OK: Flyway 44 = 44, 1649 jobs = 1649, 312 users = 312 |
-| _fill in_ | | _latest prod dumps from R2 (timestamp)_ | | | _prod restore test, JOB-436 DoD_ |
+| 2026-12-01 | Jovan (JOB-436, prod droplet, R2 EU bucket) | `opsclear-20261201T113006Z.dump`, `keycloak-20261201T113006Z.dump` | 677 KB and 211 KB | 33 s | OK: Flyway 46 = 46, 6 organisations, 12 users, 23 projects, 529 jobs, 145 notes, 13 Keycloak users all equal |
