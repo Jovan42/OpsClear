@@ -158,6 +158,21 @@ public final class ErrorMessages {
         }
     }
 
+    // ADR-0067: member and active project caps, for trial and paid orgs
+    public static final class PlanLimit {
+        public static final String TRIAL_MEMBERS = "Your trial allows %d members. Subscribe to add more.";
+        public static final String PLAN_MEMBERS = "Your plan allows %d members. Upgrade to add more.";
+        public static final String TRIAL_PROJECTS =
+                "Your trial allows %d active projects. Upgrade or complete a project.";
+        public static final String PLAN_PROJECTS =
+                "Your plan allows %d active projects. Upgrade or complete a project.";
+        // Accepting an invite: the caller isn't a member yet, so the message points them at the owner
+        public static final String ORG_FULL = "This organisation is full. Ask the owner to upgrade.";
+
+        private PlanLimit() {
+        }
+    }
+
     public static final class OrgSettings {
         public static final String NOT_FOUND = "Organisation settings not found";
         public static final String INVALID_PREFIX = "Prefix must be 2–3 letters A–Z: \"%s\"";

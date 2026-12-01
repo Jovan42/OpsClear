@@ -9,6 +9,7 @@ import com.opsclear.exception.ConflictException;
 import com.opsclear.exception.ErrorMessages;
 import com.opsclear.exception.ForbiddenException;
 import com.opsclear.exception.NotFoundException;
+import com.opsclear.exception.PlanLimitReachedException;
 import com.opsclear.exception.TooManyRequestsException;
 import com.opsclear.model.OrgInviteModel;
 import com.opsclear.model.OrgInviteStatus;
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,6 +51,7 @@ class OrgInviteServiceTest {
     @Mock private OrganisationRepository organisationRepository;
     @Mock private UserRepository userRepository;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private OrgAccessService orgAccessService;
 
     private OrgInviteService service;
 
@@ -60,7 +63,8 @@ class OrgInviteServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrgInviteService(orgInviteRepository, organisationRepository, userRepository, eventPublisher);
+        service = new OrgInviteService(orgInviteRepository, organisationRepository, userRepository, orgAccessService,
+                eventPublisher);
 
         orgId = UUID.randomUUID();
         ownerId = UUID.randomUUID();
@@ -100,7 +104,26 @@ class OrgInviteServiceTest {
                 .isEqualTo(toSave.getExpiresAt().minus(7, ChronoUnit.DAYS));
         assertThat(toSave.getInvitedByName()).isEqualTo("Owner");
 
+        verify(orgAccessService).requireMemberSlot(orgId, true);
         verify(eventPublisher).publishEvent(new InviteEmailRequestedEvent(saved.getId(), "en"));
+    }
+
+    // ADR-0067: members plus pending invites are at the cap
+    @Test
+    @DisplayName("sendInvite_shouldThrowPlanLimitReachedAndSaveNothing_whenNoMemberSlot")
+    void sendInvite_shouldThrowPlanLimitReachedAndSaveNothing_whenNoMemberSlot() {
+        String targetEmail = "new@example.com";
+        when(organisationRepository.findByIdAndDeletedAtIsNull(orgId)).thenReturn(Optional.of(org));
+        when(organisationRepository.findMemberRole(orgId, ownerId)).thenReturn(Optional.of(OrganisationRole.OWNER));
+        when(userRepository.findByEmail(targetEmail)).thenReturn(Optional.empty());
+        when(orgInviteRepository.existsPendingByEmailAndOrgId(targetEmail, orgId)).thenReturn(false);
+        doThrow(new PlanLimitReachedException("full")).when(orgAccessService).requireMemberSlot(orgId, true);
+
+        assertThatThrownBy(() -> service.sendInvite(orgId, ownerId, new SendInviteRequest(targetEmail, null)))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("full");
+        verify(orgInviteRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -306,7 +329,24 @@ class OrgInviteServiceTest {
         assertThat(result.getLastSentAt()).isEqualTo(sentAt.getValue());
         assertThat(result.getToken()).isEqualTo(token);
         assertThat(result.getExpiresAt()).isEqualTo(expiresAt);
+        verify(orgAccessService).requireMemberSlotForResend(orgId);
         verify(eventPublisher).publishEvent(new InviteEmailRequestedEvent(inviteId, "sr"));
+    }
+
+    // ADR-0067: the org is over its member cap, for example after the cap shrank
+    @Test
+    @DisplayName("resend_shouldThrowPlanLimitReachedAndSendNothing_whenOrgOverMemberCap")
+    void resend_shouldThrowPlanLimitReachedAndSendNothing_whenOrgOverMemberCap() {
+        UUID inviteId = UUID.randomUUID();
+        OrgInviteModel invite = pendingInvite(inviteId, orgId, "a@a.com", ownerId);
+        stubResend(inviteId, invite);
+        doThrow(new PlanLimitReachedException("full")).when(orgAccessService).requireMemberSlotForResend(orgId);
+
+        assertThatThrownBy(() -> service.resend(orgId, inviteId, "en", ownerId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("full");
+        verify(orgInviteRepository, never()).updateLastSentAt(any(), any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -487,10 +527,37 @@ class OrgInviteServiceTest {
 
         OrgInviteModel result = service.acceptInvite(token, newUserId);
 
+        verify(orgAccessService).requireMemberSlot(orgId, false);
         verify(organisationRepository).saveMember(orgId, newUserId, OrganisationRole.MEMBER);
         verify(orgInviteRepository).markAccepted(inviteId);
         assertThat(result.getAcceptedAt()).isNotNull();
         verify(eventPublisher).publishEvent(new InviteAcceptedEvent(inviteId, orgId, newUserId, ownerId));
+    }
+
+    // ADR-0067: members are at the cap; the invite stays pending
+    @Test
+    @DisplayName("acceptInvite_shouldThrowPlanLimitReachedAndKeepInvite_whenNoMemberSlot")
+    void acceptInvite_shouldThrowPlanLimitReachedAndKeepInvite_whenNoMemberSlot() {
+        String token = "abc123";
+        UUID inviteId = UUID.randomUUID();
+        UUID callerId = UUID.randomUUID();
+        String email = "invited@example.com";
+        OrgInviteModel invite = pendingInvite(inviteId, orgId, email, ownerId);
+        UserModel caller = UserModel.builder().id(callerId).email(email).name("Invited").build();
+
+        when(orgInviteRepository.findByToken(token)).thenReturn(Optional.of(invite));
+        when(userRepository.findById(callerId)).thenReturn(Optional.of(caller));
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(caller));
+        when(organisationRepository.existsMember(orgId, callerId)).thenReturn(false);
+        when(organisationRepository.findByMember(callerId)).thenReturn(Optional.empty());
+        doThrow(new PlanLimitReachedException("full")).when(orgAccessService).requireMemberSlot(orgId, false);
+
+        assertThatThrownBy(() -> service.acceptInvite(token, callerId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("full");
+        verify(organisationRepository, never()).saveMember(any(), any(), any());
+        verify(orgInviteRepository, never()).markAccepted(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     // JOB-392: one organisation per user, as on create (JOB-241)

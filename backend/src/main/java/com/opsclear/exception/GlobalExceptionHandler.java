@@ -61,6 +61,13 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("OrgLocked", ex.getMessage()));
     }
 
+    @ExceptionHandler(PlanLimitReachedException.class)
+    public ResponseEntity<ErrorResponse> handlePlanLimitReached(PlanLimitReachedException ex) {
+        // ADR-0067: the frontend shows the upgrade message on this error name
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponse.of("PlanLimitReached", ex.getMessage()));
+    }
+
     @ExceptionHandler(PaddleSyncException.class)
     public ResponseEntity<ErrorResponse> handlePaddleSync(PaddleSyncException ex) {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)

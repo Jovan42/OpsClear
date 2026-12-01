@@ -2,6 +2,8 @@ package com.opsclear.service;
 
 import com.opsclear.config.LockoutProperties;
 import com.opsclear.config.TrialProperties;
+import com.opsclear.exception.ErrorMessages;
+import com.opsclear.exception.PlanLimitReachedException;
 import com.opsclear.model.OrgAccessModel;
 import com.opsclear.model.OrgAccessState;
 import com.opsclear.model.OrgLimits;
@@ -79,6 +81,71 @@ public class OrgAccessService {
     public boolean isLockoutEnabled() {
         return lockoutProperties.enabled();
     }
+
+    /**
+     * Throws {@link PlanLimitReachedException} (403 {@code PlanLimitReached}) when the org has no member slot left.
+     * With {@code countPendingInvites} (a new invite), members plus pending invites must be under {@code maxMembers}.
+     * Without it (accepting an invite, which is itself the slot), only members count, and the message speaks to the
+     * invitee. Internal orgs and tiers without a member cap are never limited.
+     */
+    @Transactional(readOnly = true)
+    public void requireMemberSlot(UUID orgId, boolean countPendingInvites) {
+        requireMembersUnderCap(orgId, countPendingInvites ? MemberSlotCheck.NEW_INVITE : MemberSlotCheck.JOIN);
+    }
+
+    /**
+     * The member check for resending a pending invite: that invite already holds one of the pending slots, so this
+     * only throws when the org is over its cap (for example after the cap shrank), never just at it.
+     */
+    @Transactional(readOnly = true)
+    public void requireMemberSlotForResend(UUID orgId) {
+        requireMembersUnderCap(orgId, MemberSlotCheck.RESEND);
+    }
+
+    /**
+     * Throws {@link PlanLimitReachedException} when active projects are at {@code maxProjects}. Completed and deleted
+     * projects don't count; internal orgs and tiers without a project cap are never limited.
+     */
+    @Transactional(readOnly = true)
+    public void requireProjectSlot(UUID orgId) {
+        OrgAccessState state = state(orgId);
+        Integer maxProjects = limitsFor(orgId, state).getMaxProjects();
+        if (maxProjects != null && projectRepository.countActiveByOrgId(orgId) >= maxProjects) {
+            String template = state == OrgAccessState.PAID
+                    ? ErrorMessages.PlanLimit.PLAN_PROJECTS : ErrorMessages.PlanLimit.TRIAL_PROJECTS;
+            throw new PlanLimitReachedException(String.format(template, maxProjects));
+        }
+    }
+
+    private void requireMembersUnderCap(UUID orgId, MemberSlotCheck check) {
+        OrgAccessState state = state(orgId);
+        Integer maxMembers = limitsFor(orgId, state).getMaxMembers();
+        if (maxMembers == null) {
+            return;
+        }
+        int used = organisationRepository.countMembers(orgId);
+        if (check != MemberSlotCheck.JOIN) {
+            used += inviteRepository.countPendingByOrgId(orgId);
+        }
+        if (check == MemberSlotCheck.RESEND) {
+            used--;
+        }
+        if (used >= maxMembers) {
+            throw new PlanLimitReachedException(memberLimitMessage(check, state, maxMembers));
+        }
+    }
+
+    private static String memberLimitMessage(MemberSlotCheck check, OrgAccessState state, int maxMembers) {
+        if (check == MemberSlotCheck.JOIN) {
+            return ErrorMessages.PlanLimit.ORG_FULL;
+        }
+        String template = state == OrgAccessState.PAID
+                ? ErrorMessages.PlanLimit.PLAN_MEMBERS : ErrorMessages.PlanLimit.TRIAL_MEMBERS;
+        return String.format(template, maxMembers);
+    }
+
+    /** What a member slot is checked for: a new invite, a resent pending invite, or an invite being accepted. */
+    private enum MemberSlotCheck { NEW_INVITE, RESEND, JOIN }
 
     private OrgAccessState stateFor(UUID orgId, Optional<Instant> trialEndsAt) {
         if (subscriptionRepository.isInternal(orgId)) {

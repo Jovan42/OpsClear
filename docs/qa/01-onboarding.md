@@ -128,7 +128,7 @@ ONB-08 and ONB-30 repeat the check in the browser.
 ## ONB-08 Buy every add-on in the Paddle sandbox
 **As:** Ana (owner) · **Day:** 1 · **Needs:** ONB-01 ticked, ONB-07 done
 
-1. Under **Base plan**, drag **Team members** and **Active projects** to the smallest values that allow at least 6 people and at least 3 active projects.
+1. Under **Base plan**, drag **Team members** and **Active projects** to the smallest values that allow at least 6 people and at least 4 active projects. Plan caps are enforced (ADR-0067), and PRJ-03 in `03-projects.md` creates a fourth active project.
 2. Under **Add-ons**, click each of the 11 cards: Dashboard, Approvals, Notes, Job status history, Milestones, Job relationships, API keys, Job templates, Recurring scheduling, Job links and Job types. Leave **Annual billing** off.
 3. Check the **Monthly total** against **Base price** plus the cards, then click **Continue to payment**.
 4. Open the browser's Network tab, then look at the payment form that opens on the page.
@@ -568,6 +568,7 @@ Afterwards, delete the `+waitlist` row too.
 - Sign-up codes redeemed at org creation (ADR-0066): the creator's oldest unredeemed sign-up with a code (verified email, any case, any list) sets the new org's trial (`TRIAL`: 30 days in total) and gets `redeemed_at` and `redeemed_org_id`, once; a second org, no sign-up or no code gets the default trial, and a failing redemption rolls back the org: covered by `SignupRedemptionIntegrationTest` and `OrganisationServiceTest`. Not visible in the UI while the default trial is also 30 days; the **Sign-ups** tab shows the row as redeemed.
 - The 429 message on `/early-access` (nginx limit of 5 a minute): covered by the E2E `landing-page/early-access.cy.ts` with a stubbed 429.
 - A new organisation starts a 30-day trial with every add-on, and `access` (state, trial end, limits, usage, `lockoutEnabled`) in the organisation response (ADR-0067): covered by `OrgAccessIntegrationTest` and `OrgAccessServiceTest`. The 402 lock-out of a locked org and its allowlist, with `OPSCLEAR_LOCKOUT_ENABLED=true`: covered by `OrgLockoutIntegrationTest` and `OrgLockInterceptorTest`. The trial banner and paywall screens come with JOB-448. Pine & Pixel pays for a plan in ONB-30, so it's a paid org without add-ons and NHR-22/NHR-23 still hold.
+- Member caps (ADR-0067, JOB-446): for a trial org and a paid org, an invite or a resend is refused with 403 `PlanLimitReached` when members plus pending invites are at the cap, and accepting an invite is refused when members are at the cap, with the invite still valid; internal orgs are never limited: covered by `PlanLimitIntegrationTest` and `OrgAccessServiceTest`. ONB-10 and ONB-13 stay under the cap because ONB-08 picks a plan for at least 6 people. The limit messages in the UI come with JOB-449.
 
 ## Findings
 - ONB-05: JOB-395 (UX) **Create your organisation** has no **Log out**, language or theme controls, so a signed-in user with no org is stuck on the page. Fix in PR #582; ONB-06 now checks the new top bar.

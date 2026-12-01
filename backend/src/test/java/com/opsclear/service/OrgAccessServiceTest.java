@@ -2,6 +2,7 @@ package com.opsclear.service;
 
 import com.opsclear.config.LockoutProperties;
 import com.opsclear.config.TrialProperties;
+import com.opsclear.exception.PlanLimitReachedException;
 import com.opsclear.model.OrgAccessModel;
 import com.opsclear.model.OrgAccessState;
 import com.opsclear.model.OrgLimits;
@@ -25,6 +26,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -227,6 +230,199 @@ class OrgAccessServiceTest {
         assertThat(access.getTrialEndsAt()).isNull();
         assertThat(access.getMaxMembers()).isNull();
         assertThat(access.isLockoutEnabled()).isTrue();
+    }
+
+    // --- requireMemberSlot (new invite: members + pending invites) ---
+
+    @Test
+    @DisplayName("requireMemberSlot(invite): passes one under the trial cap (members + pending invites)")
+    void requireMemberSlot_shouldPass_whenInviteOneUnderTrialCap() {
+        givenOrg(false, false, inDays(5));
+        givenMembers(3, 1);
+
+        assertThatCode(() -> service(false).requireMemberSlot(orgId, true)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(invite): a pending invite counts, so 4 members + 1 pending is at the trial cap")
+    void requireMemberSlot_shouldThrowTrialMessage_whenPendingInviteFillsTrialCap() {
+        givenOrg(false, false, inDays(5));
+        givenMembers(4, 1);
+
+        assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, true))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your trial allows 5 members. Subscribe to add more.");
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(invite): members alone at the cap block too")
+    void requireMemberSlot_shouldThrow_whenMembersAloneAtCap() {
+        givenOrg(false, false, inDays(5));
+        givenMembers(5, 0);
+
+        assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, true))
+                .isInstanceOf(PlanLimitReachedException.class);
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(invite): a locked org (switch off) gets the trial caps and message")
+    void requireMemberSlot_shouldUseTrialMessage_whenLocked() {
+        givenOrg(false, false, inDays(-1));
+        givenMembers(5, 0);
+
+        assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, true))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your trial allows 5 members. Subscribe to add more.");
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(invite): a paid org at its tier's cap gets the plan message")
+    void requireMemberSlot_shouldThrowPlanMessage_whenPaidAtTierCap() {
+        givenOrg(false, true, null);
+        givenTier(10, 3);
+        givenMembers(8, 2);
+
+        assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, true))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your plan allows 10 members. Upgrade to add more.");
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(invite): a paid org one under its tier's cap passes")
+    void requireMemberSlot_shouldPass_whenPaidOneUnderTierCap() {
+        givenOrg(false, true, null);
+        givenTier(10, 3);
+        givenMembers(8, 1);
+
+        assertThatCode(() -> service(false).requireMemberSlot(orgId, true)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot: an internal org is never limited and nothing is counted")
+    void requireMemberSlot_shouldNeverLimit_whenInternal() {
+        givenOrg(true, false, null);
+
+        assertThatCode(() -> service(false).requireMemberSlot(orgId, true)).doesNotThrowAnyException();
+        assertThatCode(() -> service(false).requireMemberSlot(orgId, false)).doesNotThrowAnyException();
+        assertThatCode(() -> service(false).requireMemberSlotForResend(orgId)).doesNotThrowAnyException();
+        verify(organisationRepository, never()).countMembers(any());
+        verify(inviteRepository, never()).countPendingByOrgId(any());
+    }
+
+    // --- requireMemberSlot (accept: members only) ---
+
+    @Test
+    @DisplayName("requireMemberSlot(accept): only members count, pending invites aren't looked at")
+    void requireMemberSlot_shouldIgnorePendingInvites_whenAccepting() {
+        givenOrg(false, false, inDays(5));
+        when(organisationRepository.countMembers(orgId)).thenReturn(4);
+
+        assertThatCode(() -> service(false).requireMemberSlot(orgId, false)).doesNotThrowAnyException();
+        verify(inviteRepository, never()).countPendingByOrgId(any());
+    }
+
+    @Test
+    @DisplayName("requireMemberSlot(accept): members at the cap block with the 'organisation is full' message")
+    void requireMemberSlot_shouldThrowOrgFull_whenAcceptingAtCap() {
+        givenOrg(false, true, null);
+        givenTier(5, 3);
+        when(organisationRepository.countMembers(orgId)).thenReturn(5);
+
+        assertThatThrownBy(() -> service(false).requireMemberSlot(orgId, false))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("This organisation is full. Ask the owner to upgrade.");
+    }
+
+    // --- requireMemberSlotForResend (the invite already holds a pending slot) ---
+
+    @Test
+    @DisplayName("requireMemberSlotForResend: 4 members + the resent invite fill the cap exactly, which passes")
+    void requireMemberSlotForResend_shouldPass_whenResentInviteIsTheLastSlot() {
+        givenOrg(false, false, inDays(5));
+        givenMembers(4, 1);
+
+        assertThatCode(() -> service(false).requireMemberSlotForResend(orgId)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("requireMemberSlotForResend: over the cap (5 members + 1 pending) blocks with the trial message")
+    void requireMemberSlotForResend_shouldThrow_whenOverCap() {
+        givenOrg(false, false, inDays(5));
+        givenMembers(5, 1);
+
+        assertThatThrownBy(() -> service(false).requireMemberSlotForResend(orgId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your trial allows 5 members. Subscribe to add more.");
+    }
+
+    @Test
+    @DisplayName("requireMemberSlotForResend: other pending invites count (4 members + 2 pending is over)")
+    void requireMemberSlotForResend_shouldThrow_whenOtherPendingInvitesFillCap() {
+        givenOrg(false, true, null);
+        givenTier(5, 3);
+        givenMembers(4, 2);
+
+        assertThatThrownBy(() -> service(false).requireMemberSlotForResend(orgId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your plan allows 5 members. Upgrade to add more.");
+    }
+
+    // --- requireProjectSlot ---
+
+    @Test
+    @DisplayName("requireProjectSlot: passes one under the trial cap")
+    void requireProjectSlot_shouldPass_whenOneUnderTrialCap() {
+        givenOrg(false, false, inDays(5));
+        when(projectRepository.countActiveByOrgId(orgId)).thenReturn(2);
+
+        assertThatCode(() -> service(false).requireProjectSlot(orgId)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("requireProjectSlot: active projects at the trial cap block with the trial message")
+    void requireProjectSlot_shouldThrowTrialMessage_whenAtTrialCap() {
+        givenOrg(false, false, inDays(5));
+        when(projectRepository.countActiveByOrgId(orgId)).thenReturn(3);
+
+        assertThatThrownBy(() -> service(false).requireProjectSlot(orgId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your trial allows 3 active projects. Upgrade or complete a project.");
+    }
+
+    @Test
+    @DisplayName("requireProjectSlot: a paid org at its tier's cap gets the plan message")
+    void requireProjectSlot_shouldThrowPlanMessage_whenPaidAtTierCap() {
+        givenOrg(false, true, null);
+        givenTier(5, 5);
+        when(projectRepository.countActiveByOrgId(orgId)).thenReturn(5);
+
+        assertThatThrownBy(() -> service(false).requireProjectSlot(orgId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("Your plan allows 5 active projects. Upgrade or complete a project.");
+    }
+
+    @Test
+    @DisplayName("requireProjectSlot: a tier with unlimited projects is never limited and nothing is counted")
+    void requireProjectSlot_shouldNeverLimit_whenTierHasUnlimitedProjects() {
+        givenOrg(false, true, null);
+        givenTier(5, null);
+
+        assertThatCode(() -> service(false).requireProjectSlot(orgId)).doesNotThrowAnyException();
+        verify(projectRepository, never()).countActiveByOrgId(any());
+    }
+
+    @Test
+    @DisplayName("requireProjectSlot: an internal org is never limited and nothing is counted")
+    void requireProjectSlot_shouldNeverLimit_whenInternal() {
+        givenOrg(true, false, null);
+
+        assertThatCode(() -> service(false).requireProjectSlot(orgId)).doesNotThrowAnyException();
+        verify(projectRepository, never()).countActiveByOrgId(any());
+    }
+
+    private void givenMembers(int members, int pendingInvites) {
+        when(organisationRepository.countMembers(orgId)).thenReturn(members);
+        when(inviteRepository.countPendingByOrgId(orgId)).thenReturn(pendingInvites);
     }
 
     // --- switch ---

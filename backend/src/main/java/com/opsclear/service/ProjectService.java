@@ -49,12 +49,14 @@ public class ProjectService {
     private final ProjectLinkRepository projectLinkRepository;
     private final FriendlyIdService friendlyIdService;
     private final AddonAccessChecker addonAccessChecker;
+    private final OrgAccessService orgAccessService;
 
     @Transactional
     public ProjectModel create(CreateProjectRequest request, UUID ownerId) {
         UUID organisationId = requireOrgMembership(ownerId);
         requireUserExists(ownerId);
         requireNameAvailable(request.getName(), ownerId);
+        orgAccessService.requireProjectSlot(organisationId);
 
         String friendlyId = friendlyIdService.nextFriendlyId(organisationId, FriendlyIdEntityType.PROJECT);
 
@@ -183,6 +185,10 @@ public class ProjectService {
                 throw new ConflictException(
                         String.format(ErrorMessages.Project.HAS_OPEN_JOBS, openJobs));
             }
+        }
+        // Reopening a completed project takes an active project slot (ADR-0067)
+        if (newStatus == ProjectStatus.ACTIVE && project.isCompleted()) {
+            orgAccessService.requireProjectSlot(project.getOrganisationId());
         }
 
         project.setStatus(newStatus);

@@ -8,6 +8,7 @@ import com.opsclear.exception.BadRequestException;
 import com.opsclear.exception.ConflictException;
 import com.opsclear.exception.ForbiddenException;
 import com.opsclear.exception.NotFoundException;
+import com.opsclear.exception.PlanLimitReachedException;
 import com.opsclear.model.JobSection;
 import com.opsclear.model.ProjectMemberModel;
 import com.opsclear.model.ProjectMemberRole;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -75,24 +77,29 @@ class ProjectServiceTest {
     @Mock
     private AddonAccessChecker addonAccessChecker;
 
+    @Mock
+    private OrgAccessService orgAccessService;
+
     private ProjectService projectService;
 
     private UserModel testOwner;
     private UUID ownerId;
+    private UUID orgId;
 
     @BeforeEach
     void setUp() {
         projectService = new ProjectService(projectRepository, userRepository, projectMemberRepository,
                 blockReasonRepository, organisationRepository, projectLinkRepository, friendlyIdService,
-                addonAccessChecker);
+                addonAccessChecker, orgAccessService);
         ownerId = UUID.randomUUID();
         testOwner = UserModel.builder()
                 .id(ownerId)
                 .email("owner@example.com")
                 .name("Test Owner")
                 .build();
+        orgId = UUID.randomUUID();
         OrganisationModel org = OrganisationModel.builder()
-                .id(UUID.randomUUID()).name("Test Org").slug("TST").createdBy(ownerId).build();
+                .id(orgId).name("Test Org").slug("TST").createdBy(ownerId).build();
         // Default: all callers belong to an org. Individual tests override for "no org" scenarios.
         // lenient() — the getDirectory tests below use findMemberRole instead, never touching this stub.
         lenient().when(organisationRepository.findByMember(any())).thenReturn(Optional.of(org));
@@ -127,6 +134,21 @@ class ProjectServiceTest {
         verify(projectMemberRepository).save(memberCaptor.capture());
         assertThat(memberCaptor.getValue().getRole()).isEqualTo(ProjectMemberRole.OWNER);
         assertThat(memberCaptor.getValue().getUserId()).isEqualTo(ownerId);
+        verify(orgAccessService).requireProjectSlot(orgId);
+    }
+
+    @Test
+    @DisplayName("create_shouldThrowPlanLimitReachedAndSaveNothing_whenNoActiveProjectSlot")
+    void create_shouldThrowPlanLimitReachedAndSaveNothing_whenNoActiveProjectSlot() {
+        CreateProjectRequest request = CreateProjectRequest.builder().name("Acme Corp").build();
+        when(userRepository.findById(ownerId)).thenReturn(Optional.of(testOwner));
+        doThrow(new PlanLimitReachedException("full")).when(orgAccessService).requireProjectSlot(orgId);
+
+        assertThatThrownBy(() -> projectService.create(request, ownerId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("full");
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(friendlyIdService, projectMemberRepository);
     }
 
     @Test
@@ -481,6 +503,7 @@ class ProjectServiceTest {
         ArgumentCaptor<ProjectModel> captor = ArgumentCaptor.forClass(ProjectModel.class);
         verify(projectRepository).save(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        verifyNoInteractions(orgAccessService);
     }
 
     @Test
@@ -506,7 +529,8 @@ class ProjectServiceTest {
     void updateStatus_shouldReactivateProject_whenSettingActive() {
         UUID projectId = UUID.randomUUID();
         ProjectModel project = ProjectModel.builder()
-                .id(projectId).name("Acme").ownerId(ownerId).status(ProjectStatus.COMPLETED).build();
+                .id(projectId).name("Acme").ownerId(ownerId).organisationId(orgId)
+                .status(ProjectStatus.COMPLETED).build();
         ProjectMemberModel membership = ProjectMemberModel.builder()
                 .projectId(projectId).userId(ownerId).role(ProjectMemberRole.OWNER).build();
 
@@ -518,6 +542,49 @@ class ProjectServiceTest {
 
         assertThat(result.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
         verify(projectRepository, never()).countOpenJobsByProjectId(any());
+        verify(orgAccessService).requireProjectSlot(orgId);
+    }
+
+    // ADR-0067: reopening a completed project takes an active project slot
+    @Test
+    @DisplayName("updateStatus_shouldThrowPlanLimitReachedAndKeepCompleted_whenReopeningWithNoActiveProjectSlot")
+    void updateStatus_shouldThrowPlanLimitReachedAndKeepCompleted_whenReopeningWithNoActiveProjectSlot() {
+        UUID projectId = UUID.randomUUID();
+        ProjectModel project = ProjectModel.builder()
+                .id(projectId).name("Acme").ownerId(ownerId).organisationId(orgId)
+                .status(ProjectStatus.COMPLETED).build();
+        ProjectMemberModel membership = ProjectMemberModel.builder()
+                .projectId(projectId).userId(ownerId).role(ProjectMemberRole.OWNER).build();
+
+        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectMemberRepository.findByProjectIdAndUserId(projectId, ownerId)).thenReturn(Optional.of(membership));
+        doThrow(new PlanLimitReachedException("full")).when(orgAccessService).requireProjectSlot(orgId);
+
+        assertThatThrownBy(() -> projectService.updateStatus(projectId, ProjectStatus.ACTIVE, ownerId))
+                .isInstanceOf(PlanLimitReachedException.class)
+                .hasMessage("full");
+        verify(projectRepository, never()).save(any());
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("updateStatus_shouldNotCheckProjectSlot_whenActiveProjectSetActiveAgain")
+    void updateStatus_shouldNotCheckProjectSlot_whenActiveProjectSetActiveAgain() {
+        UUID projectId = UUID.randomUUID();
+        ProjectModel project = ProjectModel.builder()
+                .id(projectId).name("Acme").ownerId(ownerId).organisationId(orgId)
+                .status(ProjectStatus.ACTIVE).build();
+        ProjectMemberModel membership = ProjectMemberModel.builder()
+                .projectId(projectId).userId(ownerId).role(ProjectMemberRole.OWNER).build();
+
+        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectMemberRepository.findByProjectIdAndUserId(projectId, ownerId)).thenReturn(Optional.of(membership));
+        when(projectRepository.save(any(ProjectModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ProjectModel result = projectService.updateStatus(projectId, ProjectStatus.ACTIVE, ownerId);
+
+        assertThat(result.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
+        verifyNoInteractions(orgAccessService);
     }
 
     @Test
