@@ -12,6 +12,7 @@ import com.opsclear.repository.ProjectRepository;
 import com.opsclear.repository.SubscriptionAddonRepository;
 import com.opsclear.repository.SubscriptionTierRepository;
 import com.opsclear.repository.UserRepository;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,10 +22,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+
+import static com.opsclear.generated.jooq.Tables.ORG_SUBSCRIPTIONS;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,6 +56,7 @@ class SubscriptionIntegrationTest {
     @Autowired private SubscriptionAddonRepository addonRepository;
     @Autowired private ProjectRepository projectRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private DSLContext dsl;
 
     private UUID ownerId;
     private UUID memberId;
@@ -359,5 +369,158 @@ class SubscriptionIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("tierId", unlimitedTierId, "billingCycle", "MONTHLY"))))
                 .andExpect(status().isOk());
+    }
+    // ─── Real billing (JOB-458, ADR-0044) ─────────────────────────────────────
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn409_andWriteNothing_whenOrgHasActivePaddleBilling")
+    void upsertSubscription_shouldReturn409_andWriteNothing_whenOrgHasActivePaddleBilling() throws Exception {
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+
+        putSubscription(higherTierId(), "MONTHLY", allAvailableAddonIds())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Paddle")));
+
+        assertSubscriptionUnchanged(tierId, "MONTHLY", Set.of());
+        mockMvc.perform(get(ApiPaths.API_KEYS)
+                        .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", "owner@example.com"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn409_andWriteNothing_whenOrgIsPastDue")
+    void upsertSubscription_shouldReturn409_andWriteNothing_whenOrgIsPastDue() throws Exception {
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(addonId));
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "PAST_DUE", null, null);
+
+        // Only the billing cycle differs: switching cycle is a Paddle change too.
+        putSubscription(tierId, "ANNUAL", List.of(addonId))
+                .andExpect(status().isConflict());
+
+        assertSubscriptionUnchanged(tierId, "MONTHLY", Set.of(addonId));
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn200_andWriteNothing_whenPaidOrgSendsItsCurrentPlan")
+    void upsertSubscription_shouldReturn200_andWriteNothing_whenPaidOrgSendsItsCurrentPlan() throws Exception {
+        // The checkout-completed save can land after the webhook already created the paid row (JOB-397):
+        // the same selection must not fail the checkout.
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(addonId));
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+
+        putSubscription(tierId, "MONTHLY", List.of(addonId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tier.id").value(tierId.toString()))
+                .andExpect(jsonPath("$.addons.length()").value(1));
+
+        assertSubscriptionUnchanged(tierId, "MONTHLY", Set.of(addonId));
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn409_whenPaidOrgSendsItsCurrentTierWithOtherAddons")
+    void upsertSubscription_shouldReturn409_whenPaidOrgSendsItsCurrentTierWithOtherAddons() throws Exception {
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+
+        putSubscription(tierId, "MONTHLY", List.of(addonId))
+                .andExpect(status().isConflict());
+
+        assertSubscriptionUnchanged(tierId, "MONTHLY", Set.of());
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn409_whenPaidOrgSendsOtherTierWithItsCurrentAddons")
+    void upsertSubscription_shouldReturn409_whenPaidOrgSendsOtherTierWithItsCurrentAddons() throws Exception {
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(addonId));
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+
+        putSubscription(higherTierId(), "MONTHLY", List.of(addonId))
+                .andExpect(status().isConflict());
+
+        assertSubscriptionUnchanged(tierId, "MONTHLY", Set.of(addonId));
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn200_andStage_whenPaddleSubscriptionIsCanceled")
+    void upsertSubscription_shouldReturn200_andStage_whenPaddleSubscriptionIsCanceled() throws Exception {
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "CANCELED", null, null);
+
+        putSubscription(higherTierId(), "ANNUAL", List.of(addonId))
+                .andExpect(status().isOk());
+
+        assertSubscriptionUnchanged(higherTierId(), "ANNUAL", Set.of(addonId));
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn200_andStage_whenOrgIsInternalEvenWithPaddleSubscription")
+    void upsertSubscription_shouldReturn200_andStage_whenOrgIsInternalEvenWithPaddleSubscription() throws Exception {
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        dsl.update(ORG_SUBSCRIPTIONS)
+                .set(ORG_SUBSCRIPTIONS.IS_INTERNAL, true)
+                .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))
+                .execute();
+
+        putSubscription(higherTierId(), "ANNUAL", List.of(addonId))
+                .andExpect(status().isOk());
+
+        assertSubscriptionUnchanged(higherTierId(), "ANNUAL", Set.of(addonId));
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn200_andStage_whenOrgIsInTrialWithStagedSelection")
+    void upsertSubscription_shouldReturn200_andStage_whenOrgIsInTrialWithStagedSelection() throws Exception {
+        organisationRepository.updateTrialEndsAt(orgId, Instant.now().plus(Duration.ofDays(10)));
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
+
+        putSubscription(higherTierId(), "ANNUAL", List.of(addonId))
+                .andExpect(status().isOk());
+
+        assertSubscriptionUnchanged(higherTierId(), "ANNUAL", Set.of(addonId));
+    }
+
+    @Test
+    @DisplayName("upsertSubscription_shouldReturn200_andStage_whenOrgIsLocked")
+    void upsertSubscription_shouldReturn200_andStage_whenOrgIsLocked() throws Exception {
+        organisationRepository.updateTrialEndsAt(orgId, Instant.now().minus(Duration.ofDays(1)));
+        subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
+
+        putSubscription(higherTierId(), "ANNUAL", List.of(addonId))
+                .andExpect(status().isOk());
+
+        assertSubscriptionUnchanged(higherTierId(), "ANNUAL", Set.of(addonId));
+    }
+
+    private ResultActions putSubscription(
+            UUID tier, String billingCycle, List<UUID> addonIds) throws Exception {
+        return mockMvc.perform(put(ApiPaths.orgSubscription(orgId))
+                .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", "owner@example.com")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "tierId", tier, "billingCycle", billingCycle, "addonIds", addonIds))));
+    }
+
+    private void assertSubscriptionUnchanged(UUID expectedTierId, String expectedCycle, Set<UUID> expectedAddonIds) {
+        var subscription = subscriptionRepository.findByOrgId(orgId).orElseThrow();
+        assertThat(subscription.getTierId()).isEqualTo(expectedTierId);
+        assertThat(subscription.getBillingCycle()).isEqualTo(expectedCycle);
+        assertThat(new HashSet<>(subscription.getAddonIds())).isEqualTo(expectedAddonIds);
+    }
+
+    private UUID higherTierId() {
+        return tierRepository.findAll().stream()
+                .filter(t -> t.getMaxProjects() == null)
+                .findFirst()
+                .orElseThrow()
+                .getId();
+    }
+
+    private List<UUID> allAvailableAddonIds() {
+        return addonRepository.findAll().stream()
+                .filter(SubscriptionAddonModel::isAvailable)
+                .map(SubscriptionAddonModel::getId)
+                .toList();
     }
 }
