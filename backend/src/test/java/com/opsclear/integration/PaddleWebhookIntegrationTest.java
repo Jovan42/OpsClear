@@ -22,11 +22,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -694,6 +697,24 @@ class PaddleWebhookIntegrationTest {
 
         assertPersistedStatus(subscriptionId, "ACTIVE");
         assertPersistedPlan(tier.getId(), "MONTHLY", Set.of(addon.getId()));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("JOB-459: an empty items list keeps the plan quietly (no unknown-price warning), and status still "
+            + "syncs")
+    void webhook_shouldKeepPlanWithoutWarning_whenItemsListIsEmpty(CapturedOutput output) throws Exception {
+        SubscriptionAddonModel addon = syncedAddon();
+        String subscriptionId = givenPaidPlan(tierId, Set.of(addon.getId()), PERIOD_START);
+        String body = subscriptionEventBodyWithItems(
+                "subscription.updated", subscriptionId, "past_due", List.of(), PERIOD_START);
+
+        postWebhook(body, signatureHeader(body, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "PAST_DUE");
+        assertPersistedPlan(tierId, "MONTHLY", Set.of(addon.getId()));
+        // The empty list is "no items", not "unknown price": it must not reach the price lookup's warning.
+        assertThat(output.getAll()).doesNotContain("didn't all resolve to a known tier/add-on for org " + orgId);
     }
 
     @Test
