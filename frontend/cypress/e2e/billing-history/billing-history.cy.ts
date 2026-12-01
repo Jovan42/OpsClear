@@ -216,14 +216,17 @@ describe('Billing History & Past-Due State', () => {
             seedRealPaddleSubscription(orgId, 'CANCELED').then(() => {
               // ADR-0067: without real billing the org falls back to its trial. With the
               // trial over too it's LOCKED. With the lock-out switch off (as in CI) a locked
-              // org keeps every add-on and is told the trial has ended; with it on it gets
-              // the paywall (free-trial/paywall.cy.ts).
+              // org keeps every add-on, and one that paid before is told its subscription
+              // (not its trial) has ended; with the switch on it gets the paywall
+              // (free-trial/paywall.cy.ts).
               cy.task('queryDb', {
                 sql: "UPDATE organisations SET trial_ends_at = now() - interval '1 day' WHERE id = $1",
                 params: [orgId],
               });
               cy.visit(`/projects/${projectId}/milestones`);
-              cy.get('[data-testid="trial-banner"]').should('contain.text', 'Your trial has ended.');
+              cy.get('[data-testid="trial-banner"]')
+                .should('contain.text', 'Your subscription has ended.')
+                .and('not.contain.text', 'trial');
               cy.contains('button', '+ New Milestone').should('be.visible');
 
               // The billing section itself also disappears once CANCELED —

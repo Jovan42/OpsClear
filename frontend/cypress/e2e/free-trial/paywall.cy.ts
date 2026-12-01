@@ -78,7 +78,8 @@ describe('Paywall for a locked org (lock-out switch on)', () => {
           if (res.body?.access) res.body.access.lockoutEnabled = locked;
         });
       }).as('mine');
-      cy.intercept('GET', '**/api/projects*', (req) => {
+      // The backend call only, not the Vite module /src/api/projects.ts
+      cy.intercept({ method: 'GET', url: /:8080\/api\/projects(\?|$)/ }, (req) => {
         locked = true;
         req.reply({ statusCode: 402, body: { error: 'OrgLocked', message: "Your organisation's trial has ended" } });
       }).as('projects');

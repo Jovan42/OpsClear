@@ -95,10 +95,11 @@ describe('Subscription Selection — Picker UI [a]', () => {
       cy.contains('Base plan').should('be.visible');
 
       cy.get('button[role="switch"]').should('have.attr', 'aria-checked', 'false');
-      cy.contains(saveBanner).should('not.exist');
+      // The save-vs-monthly line itself: org settings also has a "Save changes" button above the prices
+      cy.contains('p', saveBanner).should('not.exist');
       cy.get('button[role="switch"]').click();
       cy.get('button[role="switch"]').should('have.attr', 'aria-checked', 'true');
-      cy.contains(saveBanner).should('be.visible');
+      cy.contains('p', saveBanner).should('be.visible');
 
       cy.deleteKeycloakUser(email);
     });

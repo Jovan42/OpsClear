@@ -126,10 +126,12 @@ ONB-08 and ONB-30 repeat the check in the browser.
 1. Type `/projects`, then `/org/members`, then `/org/invites` in the address bar.
 2. Look at the bar under the top bar on each page, then click the email address in it.
 3. Narrow the browser to phone width and look at the bar again.
+4. Open **Organisation Settings** and scroll to **Subscription**.
 
 - [ ] Each address opens the real page, not a wall
 - [ ] The bar says "Trial: 30 days left · Contact us at support@opsclear.app to subscribe." (lock-out is off at launch, so there's no Subscribe link)
 - [ ] The address opens a new email to support@opsclear.app
+- [ ] **Organisation Settings** > **Subscription** shows **Free trial, ends** with the date and the contact address, and no plan picker or **Continue to payment** (lock-out is off)
 - [ ] At phone width the bar wraps onto more lines and nothing is cut off
 
 ## ONB-08 Buy every add-on in the Paddle sandbox

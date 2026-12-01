@@ -3,6 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/AuthContext';
 import { SUPPORT_EMAIL, supportMailto } from '../../utils/support';
 import { useCurrentOrg } from './OrgContext';
+import { useOrgSubscription } from './useSubscription';
 import { hadPaidSubscription, isOrgOwner, trialBanner, type TrialBanner as TrialBannerState } from './trialAccess';
 
 const LINK_CLASS = 'font-medium underline hover:no-underline';
@@ -56,7 +57,11 @@ export function TrialBannerView({ banner }: Readonly<{ banner: TrialBannerState 
  */
 export default function TrialBanner() {
   const { userId } = useAuth();
-  const { org, subscription } = useCurrentOrg();
+  const { org } = useCurrentOrg();
+  // Read here, not from OrgContext (which syncs it a render later): a locked org that paid before must not flash
+  // "Your trial has ended" before "Your subscription has ended". Same query key, so no extra request.
+  const { data: subscription, isLoading: subscriptionLoading } = useOrgSubscription(org?.id ?? null);
+  if (org?.access?.state === 'LOCKED' && (subscriptionLoading || subscription === undefined)) return null;
   const banner = trialBanner(org?.access, isOrgOwner(org, userId), new Date(), hadPaidSubscription(subscription));
   return banner ? <TrialBannerView banner={banner} /> : null;
 }
