@@ -70,6 +70,11 @@ don't leave it empty in production.
 2. **R2 bucket.** Cloudflare account on `hello@opsclear.app` > R2 Object Storage > Create bucket
    `opsclear-backups`, jurisdiction **EU**, keep it private (no public access, no custom domain).
    The endpoint is `https://<account-id>.eu.r2.cloudflarestorage.com` and the region is `auto`.
+
+   **Warning:** the bucket page shows the S3 API URL with `/opsclear-backups` on the end. Do **not**
+   put that in the endpoint: the bucket name goes only in `BACKUP_S3_BUCKET`. With the bucket in the
+   endpoint the dumps land under `opsclear-backups/db/...`, `aws s3 ls` fails, and the lifecycle rule
+   (prefix `db/`) never deletes them.
 3. **Lifecycle rule.** The bucket > Settings > Object lifecycle rules > Add: prefix `db/`, delete
    objects **30 days** after upload, and abort incomplete multipart uploads after **1 day**.
 4. **API token.** R2 > Manage API tokens > Create. Permission **Object Read & Write**, scoped to
@@ -88,6 +93,9 @@ don't leave it empty in production.
    BACKUP_S3_SECRET_KEY=...
    BACKUP_HEALTHCHECK_URL=https://hc-ping.com/<uuid>
    ```
+
+   The script refuses to run if `BACKUP_S3_ENDPOINT` has anything after the host (a path, even a
+   trailing `/`) and sends the `/fail` ping.
 
    These variables are read only by the backup script. The compose services ignore them.
 
@@ -288,17 +296,17 @@ $PSQL -d postgres -c "DROP DATABASE IF EXISTS opsclear_restore_test" \
 
 # 1. Pick the newest timestamp that has BOTH dumps (same night), then download that pair.
 names=$(aws s3 ls s3://$BACKUP_S3_BUCKET/db/ | awk '{print $4}')
-TS=$(comm -12 <(grep '^opsclear-' <<<"$names" | sed 's/^opsclear-//' | sort) \
-              <(grep '^keycloak-' <<<"$names" | sed 's/^keycloak-//' | sort) | tail -n 1)
+TS=$(comm -12 <(grep '^opsclear-' <<<"$names" | sed 's/^opsclear-//; s/\.dump$//' | sort) \
+              <(grep '^keycloak-' <<<"$names" | sed 's/^keycloak-//; s/\.dump$//' | sort) | tail -n 1)
 [ -n "$TS" ] || { echo "FAILED: no opsclear/keycloak dump pair with the same timestamp"; exit 1; }
-for db in opsclear keycloak; do aws s3 cp "s3://$BACKUP_S3_BUCKET/db/$db-$TS" /data/; done
+for db in opsclear keycloak; do aws s3 cp "s3://$BACKUP_S3_BUCKET/db/$db-$TS.dump" /data/; done
 ls -l ~/restore
 
 # 2. Restore into scratch databases (--exit-on-error: a failed restore stops the test).
 for db in opsclear keycloak; do
   $PSQL -d postgres -c "CREATE DATABASE ${db}_restore_test"
   $C exec -T postgres pg_restore -U opsclear -d ${db}_restore_test --no-owner --exit-on-error \
-    < ~/restore/$db-$TS || { echo "FAILED: restore of $db-$TS"; exit 1; }
+    < ~/restore/$db-$TS.dump || { echo "FAILED: restore of $db-$TS.dump"; exit 1; }
 done
 
 # 3. Compare with the live databases. Live counts can be a little higher (the dump is up to a day

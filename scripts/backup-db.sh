@@ -32,7 +32,8 @@ Environment:
   BACKUP_DATABASES    space-separated database names (default "opsclear keycloak")
   BACKUP_AWS_IMAGE    CLI image (default amazon/aws-cli:2.42.3)
   BACKUP_MIN_BYTES    smallest believable dump (default 2048)
-Required in the env file (no defaults): BACKUP_S3_ENDPOINT (R2: https://<account-id>.eu.r2.cloudflarestorage.com),
+Required in the env file (no defaults): BACKUP_S3_ENDPOINT (R2: https://<account-id>.eu.r2.cloudflarestorage.com,
+host only: a path or the bucket name is refused),
 BACKUP_S3_BUCKET, BACKUP_S3_REGION (R2: auto), BACKUP_S3_ACCESS_KEY, BACKUP_S3_SECRET_KEY.
 Optional: BACKUP_HEALTHCHECK_URL (full ping URL, e.g. https://hc-ping.com/<uuid>).
 USAGE
@@ -85,6 +86,12 @@ fail() {
 for v in BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY BACKUP_S3_SECRET_KEY; do
   [ -n "${!v:-}" ] || fail "$v is empty or unset in $ENV_FILE"
 done
+
+# The endpoint is the host only. A path (even a trailing "/" or the bucket name, as Cloudflare shows
+# it on the bucket page) makes the dumps land under <path>/db/..., where neither listing nor the
+# lifecycle rule finds them, and the upload checks below still pass.
+[[ "$BACKUP_S3_ENDPOINT" =~ ^https?://[^/]+$ ]] \
+  || fail "BACKUP_S3_ENDPOINT must be only https://<host>, with no path and no bucket name (got: $BACKUP_S3_ENDPOINT). Drop everything after the host."
 
 COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.prod.yml}
 PG_USER=${POSTGRES_USER:-opsclear}
