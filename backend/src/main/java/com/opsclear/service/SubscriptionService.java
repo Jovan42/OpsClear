@@ -2,6 +2,8 @@ package com.opsclear.service;
 
 import com.opsclear.dto.OrgSubscriptionResponse;
 import com.opsclear.dto.UpsertSubscriptionRequest;
+import com.opsclear.exception.ConflictException;
+import com.opsclear.exception.ErrorMessages;
 import com.opsclear.exception.ForbiddenException;
 import com.opsclear.exception.NotFoundException;
 import com.opsclear.model.OrgSubscriptionModel;
@@ -49,6 +51,15 @@ public class SubscriptionService {
         Set<UUID> addonIds = request.getAddonIds() != null ? new HashSet<>(request.getAddonIds()) : new HashSet<>();
 
         OrgSubscriptionModel existing = subscriptionRepository.findByOrgId(orgId).orElse(null);
+
+        // JOB-458, ADR-0044: once billing is real, tier and add-ons only change through Paddle. The same
+        // selection is a no-op so the checkout-completed save can land after the webhook (JOB-397).
+        if (existing != null && !existing.isInternal() && subscriptionRepository.hasRealBilling(orgId)) {
+            if (isCurrentPlan(existing, newTier, request.getBillingCycle(), addonIds)) {
+                return buildResponse(existing);
+            }
+            throw new ConflictException(ErrorMessages.Paddle.PAID_PLAN_CHANGE_NEEDS_PADDLE);
+        }
 
         if (existing == null || !existing.isInternal()) {
             validateDowngrade(orgId, newTier);
@@ -111,6 +122,13 @@ public class SubscriptionService {
                         projectCount, newTier.getMaxProjects()));
             }
         }
+    }
+
+    private static boolean isCurrentPlan(
+            OrgSubscriptionModel subscription, SubscriptionTierModel tier, String billingCycle, Set<UUID> addonIds) {
+        return subscription.getTierId().equals(tier.getId())
+                && subscription.getBillingCycle().equals(billingCycle)
+                && new HashSet<>(subscription.getAddonIds()).equals(addonIds);
     }
 
     private OrgSubscriptionResponse buildResponse(OrgSubscriptionModel subscription) {

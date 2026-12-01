@@ -1634,6 +1634,75 @@
 							"body": "{\n  \"id\": \"{{orgId}}\",\n  \"name\": \"Brightline Renovations\",\n  \"slug\": \"BRL\",\n  \"createdBy\": \"{{userId}}\",\n  \"createdByName\": \"Ana\",\n  \"createdAt\": \"2026-11-27T10:30:00Z\",\n  \"access\": {\n    \"state\": \"LOCKED\",\n    \"trialEndsAt\": \"2026-11-26T10:30:00Z\",\n    \"maxMembers\": 5,\n    \"maxProjects\": 3,\n    \"memberCount\": 3,\n    \"pendingInviteCount\": 1,\n    \"activeProjectCount\": 2,\n    \"lockoutEnabled\": true\n  }\n}"
 						}
 					]
+				},
+				{
+					"name": "Set Organisation Subscription",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"tierId\": \"{{tierId}}\",\n  \"billingCycle\": \"MONTHLY\",\n  \"addonIds\": [\"{{addonId}}\"]\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/organisations/{{orgId}}/subscription",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"organisations",
+								"{{orgId}}",
+								"subscription"
+							]
+						},
+						"description": "Saves the organisation's tier and add-on selection. Owner only (403 for other members, 404 for non-members). Body: `tierId`, `billingCycle` (`MONTHLY` or `ANNUAL`), optional `addonIds`. 403 when the org has more members or active projects than the tier allows.\n\nUsed for orgs without real billing (internal, trial, locked, or a cancelled subscription), and by the app right after Paddle checkout completes. **409 (JOB-458, ADR-0044):** once the org has real Paddle billing (`ACTIVE` or `PAST_DUE`, not internal), a different tier, billing cycle or add-on set is rejected and nothing is written: plan changes go through `PUT /api/organisations/{orgId}/subscription/paddle`. Sending the org's current plan unchanged returns 200 and writes nothing."
+					},
+					"response": [
+						{
+							"name": "409 paid org changes its plan",
+							"originalRequest": {
+								"method": "PUT",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"tierId\": \"{{tierId}}\",\n  \"billingCycle\": \"MONTHLY\",\n  \"addonIds\": [\"{{addonId}}\"]\n}"
+								},
+								"url": {
+									"raw": "{{baseUrl}}/api/organisations/{{orgId}}/subscription",
+									"host": [
+										"{{baseUrl}}"
+									],
+									"path": [
+										"api",
+										"organisations",
+										"{{orgId}}",
+										"subscription"
+									]
+								}
+							},
+							"status": "Conflict",
+							"code": 409,
+							"_postman_previewlanguage": "json",
+							"header": [
+								{
+									"key": "Content-Type",
+									"value": "application/json"
+								}
+							],
+							"body": "{\n  \"error\": \"Conflict\",\n  \"message\": \"This organisation is billed through a Paddle subscription — change the tier or add-ons through the Paddle subscription update, not by saving a new selection\",\n  \"timestamp\": \"2026-12-01T10:30:00Z\"\n}"
+						}
+					]
 				}
 			],
 			"description": "Organisation creation and the caller's organisation, with its trial and access state.\n\n**402 OrgLocked (ADR-0067):** when the caller's organisation is `LOCKED` and the lock-out switch is on, every `/api/**` call returns `402 {\"error\": \"OrgLocked\", \"message\": \"Your organisation's trial has ended\"}`, for JWT and API key callers alike, except the allowlist: `/api/users/**`, `/api/user/preferences`, `/api/organisations/mine`, `GET /api/organisations/{id}`, `/api/organisations/{orgId}/subscription/**` (Paddle checkout included), `/api/organisations/{orgId}/credits/**`, `/api/subscriptions/catalog`, `/api/health`, `/api/webhooks/**`, `GET /api/invites/{token}`, `/api/public/**`, `/api/super-admin/**`. Users without an organisation are never blocked. Example: the 402 response on Projects > List My Projects."
