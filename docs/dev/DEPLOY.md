@@ -120,7 +120,7 @@ Then check `GET /api/organisations/mine` (or the org settings page) shows `acces
 
 ### Launch day: reset every trial to launch + 30 days
 
-Next to "Launch day: reopen sign-up" above. Every non-internal, unpaid org (with or without a trial so far) gets a
+Part of the "Launch day" steps above. Every non-internal, unpaid org (with or without a trial so far) gets a
 fresh trial from launch day, and the trial email markers are cleared so the ending and ended emails go out again:
 
 ```sql
