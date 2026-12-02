@@ -35,6 +35,7 @@ import {
   createOrgWithAddonPastDue,
   createOrgWithStagedAddon,
   createProjectAs,
+  seedRealPaddleSubscription,
   addMember,
   getCatalogAs,
   getOrgSubscriptionAs,
@@ -288,16 +289,27 @@ describe('Subscription Selection — PUT .../subscription validation [b]', () =>
     // the tightest finite max_projects tier and exceeding it by one project mirrors
     // the sibling "unlimited projects" test's own project-count-based approach, just
     // aimed at a finite tier instead of the null (unlimited) one.
+    //
+    // JOB-466: a trial org can't create more projects than the trial cap (3, ADR-0067),
+    // and staging a tier doesn't lift it (only a paid org gets its tier's caps). So the
+    // org goes PAID on the unlimited tier to create the projects, then the real billing
+    // is cleared again: a paid org can only change plan through Paddle (409), and the
+    // downgrade check this test is about runs on the free upsert.
     createOrgAs(ownerEmail, 'Sparrow Corp', uniqueSlug()).then((orgId) =>
       getCatalogAs(ownerEmail).then((catalog) => {
         const tightestTier = [...catalog.tiers]
           .filter((t) => t.maxProjects !== null)
           .sort((a, b) => (a.maxProjects as number) - (b.maxProjects as number))[0];
+        const unlimitedTier = catalog.tiers.find((t) => t.maxProjects === null)!;
         const projectCount = (tightestTier.maxProjects as number) + 1;
 
+        upsertSubscriptionAs(ownerEmail, orgId, { tierId: unlimitedTier.id, billingCycle: 'MONTHLY' })
+          .its('status').should('eq', 200);
+        seedRealPaddleSubscription(orgId, 'ACTIVE');
         for (let i = 0; i < projectCount; i++) {
           createProjectAs(ownerEmail, `Sparrow Project ${i}`);
         }
+        seedRealPaddleSubscription(orgId, null);
 
         upsertSubscriptionAs(ownerEmail, orgId, { tierId: tightestTier.id, billingCycle: 'MONTHLY' }).then((res) => {
           expect(res.status).to.be.oneOf([403, 422]);
