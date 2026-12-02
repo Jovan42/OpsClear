@@ -377,7 +377,7 @@ class SubscriptionIntegrationTest {
     @DisplayName("upsertSubscription_shouldReturn409_andWriteNothing_whenOrgHasActivePaddleBilling")
     void upsertSubscription_shouldReturn409_andWriteNothing_whenOrgHasActivePaddleBilling() throws Exception {
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
 
         putSubscription(higherTierId(), "MONTHLY", allAvailableAddonIds())
                 .andExpect(status().isConflict())
@@ -393,7 +393,7 @@ class SubscriptionIntegrationTest {
     @DisplayName("upsertSubscription_shouldReturn409_andWriteNothing_whenOrgIsPastDue")
     void upsertSubscription_shouldReturn409_andWriteNothing_whenOrgIsPastDue() throws Exception {
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(addonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "PAST_DUE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "PAST_DUE", null, null, null);
 
         // Only the billing cycle differs: switching cycle is a Paddle change too.
         putSubscription(tierId, "ANNUAL", List.of(addonId))
@@ -408,7 +408,7 @@ class SubscriptionIntegrationTest {
         // The checkout-completed save can land after the webhook already created the paid row (JOB-397):
         // the same selection must not fail the checkout.
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(addonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
 
         putSubscription(tierId, "MONTHLY", List.of(addonId))
                 .andExpect(status().isOk())
@@ -422,7 +422,7 @@ class SubscriptionIntegrationTest {
     @DisplayName("upsertSubscription_shouldReturn409_whenPaidOrgSendsItsCurrentTierWithOtherAddons")
     void upsertSubscription_shouldReturn409_whenPaidOrgSendsItsCurrentTierWithOtherAddons() throws Exception {
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
 
         putSubscription(tierId, "MONTHLY", List.of(addonId))
                 .andExpect(status().isConflict());
@@ -434,7 +434,7 @@ class SubscriptionIntegrationTest {
     @DisplayName("upsertSubscription_shouldReturn409_whenPaidOrgSendsOtherTierWithItsCurrentAddons")
     void upsertSubscription_shouldReturn409_whenPaidOrgSendsOtherTierWithItsCurrentAddons() throws Exception {
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(addonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
 
         putSubscription(higherTierId(), "MONTHLY", List.of(addonId))
                 .andExpect(status().isConflict());
@@ -446,7 +446,7 @@ class SubscriptionIntegrationTest {
     @DisplayName("upsertSubscription_shouldReturn200_andStage_whenPaddleSubscriptionIsCanceled")
     void upsertSubscription_shouldReturn200_andStage_whenPaddleSubscriptionIsCanceled() throws Exception {
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "CANCELED", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "CANCELED", null, null, null);
 
         putSubscription(higherTierId(), "ANNUAL", List.of(addonId))
                 .andExpect(status().isOk());
@@ -458,7 +458,7 @@ class SubscriptionIntegrationTest {
     @DisplayName("upsertSubscription_shouldReturn200_andStage_whenOrgIsInternalEvenWithPaddleSubscription")
     void upsertSubscription_shouldReturn200_andStage_whenOrgIsInternalEvenWithPaddleSubscription() throws Exception {
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
         dsl.update(ORG_SUBSCRIPTIONS)
                 .set(ORG_SUBSCRIPTIONS.IS_INTERNAL, true)
                 .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))

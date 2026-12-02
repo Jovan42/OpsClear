@@ -130,7 +130,7 @@ class NoteIntegrationTest {
                 .filter(a -> a.getKey().equals("NOTES")).findFirst().orElseThrow().getId();
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(notesAddonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 
     // --- POST /api/projects/{projectId}/jobs/{jobId}/notes ---
@@ -443,6 +443,6 @@ class NoteIntegrationTest {
     }
 
     private void markSubscriptionPastDue() {
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_past_due", "PAST_DUE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_past_due", "PAST_DUE", null, null, null);
     }
 }

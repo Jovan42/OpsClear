@@ -146,7 +146,8 @@ class NotificationStreamIntegrationTest {
 
         Set<UUID> addonIds = Set.of(addonId("NOTES"));
         subscriptionRepository.create(org.getId(), tierRepository.findAll().getFirst().getId(), "MONTHLY", addonIds);
-        subscriptionRepository.updateFromPaddleWebhook(org.getId(), "sub_test_" + org.getId(), "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(org.getId(), "sub_test_" + org.getId(), "ACTIVE",
+                null, null, null);
     }
 
     // The registry is a singleton shared by the cached context, so close every stream a test opened.

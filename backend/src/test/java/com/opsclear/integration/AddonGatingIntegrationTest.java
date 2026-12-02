@@ -135,7 +135,7 @@ class AddonGatingIntegrationTest {
     @DisplayName("Should return 403 for a PAST_DUE paid org without the add-on")
     void dashboardGet_shouldReturn403_whenPastDueWithoutAddon() throws Exception {
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(notesAddonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "PAST_DUE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "PAST_DUE", null, null, null);
         organisationRepository.updateTrialEndsAt(orgId, Instant.now().plus(Duration.ofDays(10)));
 
         mockMvc.perform(get(ApiPaths.dashboard(projectId))
@@ -158,6 +158,6 @@ class AddonGatingIntegrationTest {
     }
 
     private void markRealBilling() {
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 }

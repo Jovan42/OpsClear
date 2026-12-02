@@ -111,7 +111,7 @@ class OrgAccessIntegrationTest {
 
     private void givenPaid(SubscriptionTierModel tier, String status) {
         subscriptionRepository.create(orgId, tier.getId(), "MONTHLY", Set.of());
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, status, null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, status, null, null, null);
     }
 
     private static Instant inDays(long days) {

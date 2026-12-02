@@ -98,7 +98,7 @@ public class OrgSubscriptionRepository {
     public OrgSubscriptionModel createFromPaddleWebhook(
             UUID orgId, UUID tierId, String billingCycle, Set<UUID> addonIds,
             String paddleSubscriptionId, String subscriptionStatus,
-            Instant scheduledCancellationAt, Instant currentPeriodStartsAt) {
+            Instant scheduledCancellationAt, Instant currentPeriodStartsAt, Instant eventOccurredAt) {
         UUID subscriptionId = dsl.insertInto(ORG_SUBSCRIPTIONS)
                 .set(ORG_SUBSCRIPTIONS.ORG_ID, orgId)
                 .set(ORG_SUBSCRIPTIONS.TIER_ID, tierId)
@@ -109,6 +109,8 @@ public class OrgSubscriptionRepository {
                         scheduledCancellationAt != null ? scheduledCancellationAt.atOffset(ZoneOffset.UTC) : null)
                 .set(ORG_SUBSCRIPTIONS.PADDLE_CURRENT_PERIOD_STARTS_AT,
                         currentPeriodStartsAt != null ? currentPeriodStartsAt.atOffset(ZoneOffset.UTC) : null)
+                .set(ORG_SUBSCRIPTIONS.PADDLE_LAST_EVENT_OCCURRED_AT,
+                        eventOccurredAt != null ? eventOccurredAt.atOffset(ZoneOffset.UTC) : null)
                 .set(ORG_SUBSCRIPTIONS.CREATED_AT, LocalDateTime.now(ZoneOffset.UTC))
                 .set(ORG_SUBSCRIPTIONS.UPDATED_AT, LocalDateTime.now(ZoneOffset.UTC))
                 .returning(ORG_SUBSCRIPTIONS.ID)
@@ -203,9 +205,12 @@ public class OrgSubscriptionRepository {
     // overwritten when the webhook actually carries one (paused/canceled events omit
     // it per Paddle's docs) — a missing value here isn't "no period", just "this
     // event type doesn't report it", so it must not clobber the last known one.
+    //
+    // JOB-462: eventOccurredAt (Paddle's occurred_at) is stored so the caller can skip an older event delivered
+    // later. Like currentPeriodStartsAt, a missing value leaves the stored one alone.
     public int updateFromPaddleWebhook(
             UUID orgId, String paddleSubscriptionId, String subscriptionStatus,
-            Instant scheduledCancellationAt, Instant currentPeriodStartsAt) {
+            Instant scheduledCancellationAt, Instant currentPeriodStartsAt, Instant eventOccurredAt) {
         var update = dsl.update(ORG_SUBSCRIPTIONS)
                 .set(ORG_SUBSCRIPTIONS.PADDLE_SUBSCRIPTION_ID, paddleSubscriptionId)
                 .set(ORG_SUBSCRIPTIONS.SUBSCRIPTION_STATUS, subscriptionStatus)
@@ -214,6 +219,10 @@ public class OrgSubscriptionRepository {
         if (currentPeriodStartsAt != null) {
             update = update.set(ORG_SUBSCRIPTIONS.PADDLE_CURRENT_PERIOD_STARTS_AT,
                     currentPeriodStartsAt.atOffset(ZoneOffset.UTC));
+        }
+        if (eventOccurredAt != null) {
+            update = update.set(ORG_SUBSCRIPTIONS.PADDLE_LAST_EVENT_OCCURRED_AT,
+                    eventOccurredAt.atOffset(ZoneOffset.UTC));
         }
         return update
                 .set(ORG_SUBSCRIPTIONS.UPDATED_AT, LocalDateTime.now(ZoneOffset.UTC))
@@ -345,6 +354,8 @@ public class OrgSubscriptionRepository {
                 .pendingAddonIds(fetchPendingAddonIds(r.getId()))
                 .paddlePendingDowngradeEffectiveAt(r.getPaddlePendingDowngradeEffectiveAt() == null
                         ? null : r.getPaddlePendingDowngradeEffectiveAt().toInstant())
+                .paddleLastEventOccurredAt(r.getPaddleLastEventOccurredAt() == null
+                        ? null : r.getPaddleLastEventOccurredAt().toInstant())
                 .build();
     }
 

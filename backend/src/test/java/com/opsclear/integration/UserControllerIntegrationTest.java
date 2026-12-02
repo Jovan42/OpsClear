@@ -156,7 +156,8 @@ class UserControllerIntegrationTest {
                 .filter(a -> a.getKey().equals("API_KEYS")).findFirst().orElseThrow().getId();
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(org.getId(), tierId, "MONTHLY", Set.of(apiKeysAddonId));
-        subscriptionRepository.updateFromPaddleWebhook(org.getId(), "sub_test_" + org.getId(), "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(org.getId(), "sub_test_" + org.getId(), "ACTIVE",
+                null, null, null);
 
         String body = mockMvc.perform(post(ApiPaths.API_KEYS).with(callerJwt())
                         .contentType(MediaType.APPLICATION_JSON)

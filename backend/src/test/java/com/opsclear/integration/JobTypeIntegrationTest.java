@@ -106,7 +106,7 @@ class JobTypeIntegrationTest {
                 .filter(a -> a.getKey().equals("JOB_TYPES")).findFirst().orElseThrow().getId();
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(jobTypesAddonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 
     // --- POST /api/projects/{projectId}/job-types ---
@@ -224,7 +224,7 @@ class JobTypeIntegrationTest {
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
         // A paid org without the add-on: trial and internal orgs get every add-on (ADR-0067)
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
 
         mockMvc.perform(post(ApiPaths.jobTypes(projectId))
                         .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", "owner@example.com")))

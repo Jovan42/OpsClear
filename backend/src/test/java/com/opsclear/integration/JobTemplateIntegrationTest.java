@@ -121,7 +121,7 @@ class JobTemplateIntegrationTest {
                 .filter(a -> a.getKey().equals("JOB_TEMPLATES")).findFirst().orElseThrow().getId();
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(templateAddonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 
     // --- POST /api/projects/{projectId}/templates ---
@@ -178,7 +178,8 @@ class JobTemplateIntegrationTest {
                 .filter(a -> a.getKey().equals("JOB_TEMPLATES")).findFirst().orElseThrow().getId();
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(otherOrg.getId(), tierId, "MONTHLY", Set.of(templateAddonId));
-        subscriptionRepository.updateFromPaddleWebhook(otherOrg.getId(), "sub_test_" + otherOrg.getId(), "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(otherOrg.getId(), "sub_test_" + otherOrg.getId(), "ACTIVE",
+                null, null, null);
 
         // Both orgs' friendly-ID counters start independently, so the other org's
         // first template also computes "TPL-001" — this must not 500.
@@ -247,7 +248,7 @@ class JobTemplateIntegrationTest {
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
         // A paid org without the add-on: trial and internal orgs get every add-on (ADR-0067)
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
 
         mockMvc.perform(post(ApiPaths.templates(projectId))
                         .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", "owner@example.com")))

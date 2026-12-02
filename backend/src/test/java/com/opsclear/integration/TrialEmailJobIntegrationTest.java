@@ -272,7 +272,7 @@ class TrialEmailJobIntegrationTest {
 
     private void paid(UUID orgId) {
         subscriptionRepository.create(orgId, anyTier().getId(), "MONTHLY", Set.of());
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 
     private SubscriptionTierModel anyTier() {

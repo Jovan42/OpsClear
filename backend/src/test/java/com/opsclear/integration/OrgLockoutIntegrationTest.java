@@ -125,7 +125,7 @@ class OrgLockoutIntegrationTest {
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", addonIds);
         if (status != null) {
-            subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, status, null, null);
+            subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, status, null, null, null);
         }
     }
 

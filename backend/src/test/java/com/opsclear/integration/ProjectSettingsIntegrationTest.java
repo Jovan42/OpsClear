@@ -130,7 +130,8 @@ class ProjectSettingsIntegrationTest {
                 .filter(a -> a.getKey().equals(addonKey)).findFirst().orElseThrow().getId();
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(addonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, subscriptionStatus, null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, subscriptionStatus,
+                null, null, null);
     }
 
     private void givenGate(boolean on) {

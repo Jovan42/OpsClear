@@ -427,7 +427,7 @@ class CompletionApprovalCancelIntegrationTest {
     @DisplayName("Subscription PAST_DUE: cancel endpoint 403; the Member completes directly and their request is cancelled")
     void pastDue_shouldLockCancel_andCancelOnMemberCompletion() throws Exception {
         UUID approvalId = requestCompletion();
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "PAST_DUE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "PAST_DUE", null, null, null);
 
         cancel(memberId, approvalId).andExpect(status().isForbidden());
         assertThat(onlyApproval().get(APPROVALS.STATUS)).isEqualTo("PENDING");
@@ -461,7 +461,8 @@ class CompletionApprovalCancelIntegrationTest {
                 .filter(a -> a.getKey().equals(addonKey)).findFirst().orElseThrow().getId();
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of(addonId));
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, subscriptionStatus, null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, subscriptionStatus,
+                null, null, null);
     }
 
     private RequestPostProcessor as(UUID userId) {

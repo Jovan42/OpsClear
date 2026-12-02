@@ -157,7 +157,7 @@ class StatsIntegrationTest {
                 .collect(Collectors.toSet());
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", addonIds);
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 
     // Subscription and other integration tests clean only some tables in their own setUp, so leave the
