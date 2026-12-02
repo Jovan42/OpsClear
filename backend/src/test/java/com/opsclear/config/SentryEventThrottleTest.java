@@ -3,6 +3,8 @@ package com.opsclear.config;
 import io.sentry.SentryEvent;
 import io.sentry.protocol.Message;
 import io.sentry.protocol.SentryException;
+import io.sentry.protocol.SentryStackFrame;
+import io.sentry.protocol.SentryStackTrace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -99,12 +101,49 @@ class SentryEventThrottleTest {
     void key_shouldBeNormalisedAndHashed() {
         String key = SentryEventThrottle.key(exceptionEvent("E", "user 0b8a3c1e-5d2f-4a6b-9c7d-1e2f3a4b5c6d took 31ms"));
 
-        assertThat(key).isEqualTo("|E:user <id> took 0ms");
+        assertThat(key).isEqualTo("|E:user <id> took 0ms at ");
         assertThat(SentryEventThrottle.hash(key))
-                .isEqualTo(SentryEventThrottle.hash("|E:user <id> took 0ms"))
-                .isNotEqualTo(SentryEventThrottle.hash("|E:user <id> took 0s"))
+                .isEqualTo(SentryEventThrottle.hash("|E:user <id> took 0ms at "))
+                .isNotEqualTo(SentryEventThrottle.hash("|E:user <id> took 0s at "))
                 .doesNotContain("user")
                 .hasSize(44);
+    }
+
+    @Test
+    @DisplayName("tells the same exception thrown from two places in our code apart, by the newest com.opsclear frame")
+    void allow_shouldKeepDifferentAppFramesApart() {
+        SentryEventThrottle throttle = new SentryEventThrottle(Clock.fixed(START, ZoneOffset.UTC));
+        SentryEvent fromPoller = exceptionEvent("E", "boom");
+        fromPoller.getExceptions().get(0).setStacktrace(stack(
+                frame("com.opsclear.scheduler.SchedulerPoller", "tick"),
+                frame("com.opsclear.repository.RecurringScheduleRepository", "findDue"),
+                frame("org.jooq.impl.AbstractQuery", "execute")));
+        SentryEvent fromAlerts = exceptionEvent("E", "boom");
+        fromAlerts.getExceptions().get(0).setStacktrace(stack(
+                frame("com.opsclear.scheduler.DeadlineAlertJob", "checkDeadlines"),
+                frame("org.jooq.impl.AbstractQuery", "execute")));
+        SentryEvent noAppFrame = exceptionEvent("E", "boom");
+        noAppFrame.getExceptions().get(0).setStacktrace(stack(frame("org.jooq.impl.AbstractQuery", "execute")));
+        SentryEvent noFrames = exceptionEvent("E", "boom");
+        noFrames.getExceptions().get(0).setStacktrace(new SentryStackTrace());
+
+        assertThat(SentryEventThrottle.key(fromPoller))
+                .isEqualTo("|E:boom at com.opsclear.repository.RecurringScheduleRepository.findDue");
+        assertThat(throttle.allow(fromPoller)).isTrue();
+        assertThat(throttle.allow(fromAlerts)).isTrue();
+        assertThat(throttle.allow(noAppFrame)).isTrue();
+        assertThat(throttle.allow(noFrames)).isFalse();
+    }
+
+    private static SentryStackTrace stack(SentryStackFrame... frames) {
+        return new SentryStackTrace(List.of(frames));
+    }
+
+    private static SentryStackFrame frame(String module, String function) {
+        SentryStackFrame frame = new SentryStackFrame();
+        frame.setModule(module);
+        frame.setFunction(function);
+        return frame;
     }
 
     // Distinct keys without digits, which the throttle would normalise away: 0 -> "a", 26 -> "ba", ...

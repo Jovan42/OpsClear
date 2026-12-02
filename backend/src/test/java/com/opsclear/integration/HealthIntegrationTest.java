@@ -51,8 +51,9 @@ class HealthIntegrationTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {ApiPaths.ACTUATOR_LINKS, ApiPaths.ACTUATOR_INFO, ApiPaths.ACTUATOR_ENV,
-            ApiPaths.HEALTH_DB, ApiPaths.HEALTH_DISK})
+    @ValueSource(strings = {
+        ActuatorPaths.LINKS, ActuatorPaths.INFO, ActuatorPaths.ENV, ActuatorPaths.HEALTH_DB, ActuatorPaths.HEALTH_DISK
+    })
     @DisplayName("No other Actuator endpoint or health component is served over HTTP")
     void otherActuatorEndpoints_shouldNotBeMapped(String path) throws Exception {
         mockMvc.perform(get(path).with(anyUser()))

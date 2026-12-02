@@ -227,6 +227,17 @@ class SentryEventScrubberTest {
     }
 
     @Test
+    @DisplayName("masks the email in a PostgreSQL unique-violation Detail, should the driver setting ever be missing")
+    void maskEmails_shouldMaskPostgresDetail() {
+        String ciMessage = "ERROR: duplicate key value violates unique constraint \"uk_users_email\"\n"
+                + "  Detail: Key (email)=(reporter@example.com) already exists.";
+
+        assertThat(SentryEventScrubber.maskEmails(ciMessage))
+                .endsWith("Detail: Key (email)=([email]) already exists.")
+                .doesNotContain("reporter@example.com");
+    }
+
+    @Test
     @DisplayName("maskEmails leaves text without an email alone and passes null through")
     void maskEmails_shouldOnlyTouchEmails() {
         assertThat(SentryEventScrubber.maskEmails("Schedule 42 has invalid timezone 'Mars/Base'"))

@@ -24,6 +24,9 @@ import io.sentry.SentryItemType;
 import io.sentry.protocol.SentryException;
 import io.sentry.transport.ITransport;
 import io.sentry.transport.RateLimiter;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
+import java.util.Properties;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +39,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -52,7 +57,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -66,12 +73,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+// The lock-out is on because OrgLockInterceptor resolves the caller's org only then; the scrubber reads it from there
 @TestPropertySource(properties = {
-        "sentry.dsn=https://public@sentry.invalid/1",
-        "sentry.environment=test",
-        "sentry.release=abc1234",
-        // OrgLockInterceptor resolves the caller's org only while the lock-out is on; the scrubber reads it from there
-        "opsclear.lockout.enabled=true"
+    "sentry.dsn=https://public@sentry.invalid/1",
+    "sentry.environment=test",
+    "sentry.release=abc1234",
+    "opsclear.lockout.enabled=true"
 })
 @Import(SentryReportingIntegrationTest.CapturingTransportConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -88,6 +95,8 @@ class SentryReportingIntegrationTest {
     @Autowired private ApplicationEventPublisher eventPublisher;
     @Autowired private TransactionTemplate transactionTemplate;
     @Autowired private EmailService emailService;
+    // Fails the invite email send with an SMTP error that names the recipient
+    @MockitoBean private JavaMailSender mailSender;
     @Autowired private ProjectMemberRepository projectMemberRepository;
     @Autowired private ProjectRepository projectRepository;
     @Autowired private OrganisationRepository organisationRepository;
@@ -226,19 +235,21 @@ class SentryReportingIntegrationTest {
     }
 
     @Test
-    @DisplayName("A failed invite email is reported with the recipient's address masked")
-    void inviteEmailFailure_shouldBeReported() throws Exception {
-        // The test profile sends mail to localhost:3025, where nothing listens in this class, so the send fails
+    @DisplayName("A failed invite email is reported, with the recipient's address in the SMTP error masked")
+    void inviteEmailFailure_shouldBeReportedMasked() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        // An SMTP rejection names the recipient, as real servers do
+        doThrow(new MailSendException("550 5.1.1 <invitee@example.com>: recipient rejected"))
+                .when(mailSender).send(any(MimeMessage.class));
+
         emailService.sendInvite(new InviteEmail(UUID.randomUUID(), "invitee@example.com", "en", "Sentry Org",
                 "Reporter", "invite-token", Instant.now().plus(Duration.ofDays(7))));
 
         List<SentryEvent> events = events();
         assertThat(events).hasSize(1);
-        assertThat(events.get(0).getExceptions()).isNotEmpty()
-                .extracting(SentryException::getValue)
-                .noneMatch(value -> value != null && value.contains("invitee@example.com"));
-        assertThat(events.get(0).getExceptions()).extracting(SentryException::getType)
-                .contains("MailSendException");
+        assertThat(events.get(0).getExceptions())
+                .extracting(SentryException::getType, SentryException::getValue)
+                .containsExactly(tuple("MailSendException", "550 5.1.1 <[email]>: recipient rejected"));
     }
 
     @Test
