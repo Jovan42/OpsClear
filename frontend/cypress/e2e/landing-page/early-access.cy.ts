@@ -115,6 +115,8 @@ describe('Early access page language from the link (?lang=)', () => {
     cy.contains('h1', 'Prijavite se za rani pristup').should('be.visible');
     cy.get('html').should('have.attr', 'lang', 'sr');
     cy.get('nav').contains('button', 'SR').should('be.visible');
+    // lang is applied and removed; the campaign stays in the URL
+    cy.location('search').should('eq', '?utm_campaign=test-sr');
 
     cy.get('#signup-email').type(email);
     cy.contains('label', 'Pošaljite mi email kada se OpsClear pokrene').find('input[type="checkbox"]').check();
@@ -131,12 +133,20 @@ describe('Early access page language from the link (?lang=)', () => {
     cy.visit('/');
     cy.get('html').should('have.attr', 'lang', 'sr');
     cy.get('[data-testid="public-nav-features"]').should('have.text', 'Funkcije');
+
+    // Switching to EN sticks across a reload, since lang is no longer in the URL.
+    cy.get('nav').contains('button', 'SR').click();
+    cy.get('[data-testid="public-nav-features"]').should('have.text', 'Features');
+    cy.reload();
+    cy.get('html').should('have.attr', 'lang', 'en');
+    cy.get('[data-testid="public-nav-features"]').should('have.text', 'Features');
   });
 
   it('stays English with an unknown ?lang=xx', () => {
     cy.visit('/early-access?lang=xx&utm_campaign=test-xx');
     cy.contains('h1', 'Join early access').should('be.visible');
     cy.get('html').should('have.attr', 'lang', 'en');
+    cy.location('search').should('eq', '?utm_campaign=test-xx');
   });
 });
 

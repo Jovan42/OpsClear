@@ -53,8 +53,7 @@ export function readFirstPaint(userId: string | null): Preferences {
 
 /**
  * JOB-472: the language a link asks for with `?lang=en` or `?lang=sr` (any case), so an ad can
- * open the public pages in its language. Anything else, or no `lang`, gives null. Only reads:
- * the other parameters (`utm_*`, `code`) stay in the URL for the early access page.
+ * open the public pages in its language. Anything else, or no `lang`, gives null.
  */
 export function readUrlLocale(search: string): Locale | null {
   const value = new URLSearchParams(search).get('lang')?.trim().toLowerCase();
@@ -71,6 +70,18 @@ export function applyUrlLocale(userId: string | null, search: string): void {
   const locale = readUrlLocale(search);
   if (locale === null) return;
   writeCache(ANONYMOUS_CACHE_KEY, { ...readCache(ANONYMOUS_CACHE_KEY), locale });
+}
+
+/**
+ * JOB-472: the URL (path, query, hash) without its `lang` parameter, or null when it has none.
+ * Every other parameter stays, so the early access page still reads `utm_*` and `code`. Once
+ * `lang` is applied it goes, so a visitor who switches to EN and reloads stays in EN.
+ */
+export function urlWithoutLang(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.has('lang')) return null;
+  url.searchParams.delete('lang');
+  return url.pathname + url.search + url.hash;
 }
 
 export function writeCache(key: string, prefs: Preferences): void {

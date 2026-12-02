@@ -11,6 +11,7 @@ import {
   mergeUploadPatch,
   readFirstPaint,
   readUrlLocale,
+  urlWithoutLang,
   readUnsaved,
   unsavedKey,
   userCacheKey,
@@ -94,6 +95,33 @@ describe('readUrlLocale (JOB-472)', () => {
       utmMedium: undefined,
       utmCampaign: 'dec-carousel-sr',
     });
+  });
+});
+
+describe('urlWithoutLang (JOB-472)', () => {
+  it('removes lang and keeps every other parameter, in order, and the hash', () => {
+    const href = 'https://opsclear.app/early-access?utm_source=meta&lang=sr&utm_campaign=dec-carousel-sr&code=trial#form';
+    const stripped = urlWithoutLang(href);
+    expect(stripped).toBe('/early-access?utm_source=meta&utm_campaign=dec-carousel-sr&code=trial#form');
+    expect(readSignupLinkParams(new URL(stripped!, href).searchParams)).toEqual({
+      code: 'trial',
+      utmSource: 'meta',
+      utmMedium: undefined,
+      utmCampaign: 'dec-carousel-sr',
+    });
+  });
+
+  it('leaves no "?" when lang was the only parameter', () => {
+    expect(urlWithoutLang('https://opsclear.app/features?lang=SR')).toBe('/features');
+  });
+
+  it('removes an unknown lang too', () => {
+    expect(urlWithoutLang('https://opsclear.app/?lang=xx&utm_campaign=x')).toBe('/?utm_campaign=x');
+  });
+
+  it('gives null when there is no lang to remove', () => {
+    expect(urlWithoutLang('https://opsclear.app/early-access?utm_campaign=x')).toBeNull();
+    expect(urlWithoutLang('https://opsclear.app/')).toBeNull();
   });
 });
 

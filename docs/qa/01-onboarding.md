@@ -593,15 +593,16 @@ Afterwards, delete the `+waitlist` row too.
 
 1. In a private window, open `/early-access?lang=sr&utm_campaign=dec-carousel-sr` and watch the page as it loads.
 2. Click **← Nazad na početnu**, then **Funkcije** in the top bar.
-3. Click the **SR** button, then open `/early-access` (no `lang`) in the address bar.
+3. Click the **SR** button, then reload the page.
 4. Close the window, open a new private window and open `/early-access?lang=SR&utm_campaign=dec-carousel-sr`. Type `<mailbox>+langsr@<domain>`, tick the box and click **Prijavi se za rani pristup**.
 5. In the same window, open `/?lang=xx`.
 6. As Ana, open `/?lang=sr`, then **Projects**.
 7. As the developer, open `/admin` and click **Sign-ups**.
 
 - [ ] Step 1 shows **Prijavite se za rani pristup** from the start, with no English text flashing first, and the top bar button reads **SR**
+- [ ] After step 1 the address bar shows `/early-access?utm_campaign=dec-carousel-sr`: `lang` is gone, the campaign is kept
 - [ ] The home page and **Funkcije** stay in Serbian
-- [ ] **SR** switches the page to English, the button then reads **EN**, and `/early-access` opens in English
+- [ ] **SR** switches the page to English, the button then reads **EN**, and the page is still in English after the reload
 - [ ] Step 4 shows the Serbian page and the thank-you in Serbian
 - [ ] `?lang=xx` changes nothing: the page stays in the language it was in
 - [ ] Ana's pages stay in English: a link doesn't change a signed-in user's saved language
@@ -611,7 +612,7 @@ Afterwards, delete the `+langsr` row.
 
 ## Not manual
 - The per-page head of every public page (title, description, canonical, Open Graph and Twitter tags), the sitemap matching the en guide files, and the static titles matching what the pages set at runtime (JOB-469): covered by `frontend/seo/render.test.ts` and `frontend/seo/pages.test.ts`, and the runtime titles by the E2E `landing-page/page-titles.cy.ts`. ONB-38 checks a sample on prod.
-- Reading `?lang=` (only `en` or `sr`, any case, other parameters kept) and the rule that it changes only an anonymous visitor's language, never a signed-in user's (JOB-472): covered by `frontend/src/hooks/preferencesSync.test.ts`, and the Serbian sign-up from a link (`locale: "sr"` with the campaign) by the E2E `landing-page/early-access.cy.ts`. ONB-39 checks it by hand.
+- Reading `?lang=` (only `en` or `sr`, any case, other parameters kept), removing it from the URL with every other parameter kept, and the rule that it changes only an anonymous visitor's language, never a signed-in user's (JOB-472): covered by `frontend/src/hooks/preferencesSync.test.ts`, the synchronous language switch behind the no-flash first paint by `frontend/src/i18n/index.test.ts`, and the Serbian sign-up from a link (`locale: "sr"` with the campaign) by the E2E `landing-page/early-access.cy.ts`. ONB-39 checks it by hand.
 - Invite emails never failing the invite when sending fails: covered by `InviteEmailListenerTest`.
 - The Keycloak `verifyEmail` realm setting on a fresh install: covered by the `@smoke` E2E `auth-flows/registration.cy.ts`, which clicks the real verification link.
 - Two simultaneous org creations with the same slug: covered by `OrganisationServiceTest` and the unique index from migration V039.
