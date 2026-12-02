@@ -9,10 +9,12 @@ import org.springframework.core.Ordered;
 
 /**
  * Sentry wiring (ADR-0065). Only real errors are reported: the 500s of {@code GlobalExceptionHandler}'s catch-all,
- * failures in {@code @Async} work ({@link AsyncConfig}) and in {@code @Scheduled} jobs ({@link SchedulingConfig}),
- * plus error-level log lines. The starter's own MVC exception resolver would report every exception a controller
- * throws, including the 4xx ones {@code GlobalExceptionHandler} maps, so it's replaced here by one that reports to a
- * no-op scope: the starter backs off when this bean exists.
+ * failures in {@code @Async} work ({@link AsyncConfig}) and in {@code @Scheduled} jobs ({@link SchedulingConfig}).
+ * Log lines aren't sent: {@code sentry-logback} isn't on the classpath.
+ *
+ * <p>The starter's own MVC exception resolver would report every exception a controller throws, including the 4xx
+ * ones {@code GlobalExceptionHandler} maps, so it's replaced here by one that reports to a no-op scope: the starter
+ * backs off when this bean exists.
  */
 @Configuration
 public class SentryConfig {

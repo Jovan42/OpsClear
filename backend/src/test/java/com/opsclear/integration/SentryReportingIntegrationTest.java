@@ -1,9 +1,11 @@
 package com.opsclear.integration;
 
+import com.opsclear.event.InviteEmailRequestedEvent;
 import com.opsclear.exception.NotFoundException;
 import com.opsclear.model.OrganisationModel;
 import com.opsclear.model.OrganisationRole;
 import com.opsclear.model.UserModel;
+import com.opsclear.repository.OrgInviteRepository;
 import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.repository.ProjectMemberRepository;
 import com.opsclear.repository.ProjectRepository;
@@ -28,20 +30,26 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -59,7 +67,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "sentry.dsn=https://public@sentry.invalid/1",
         "sentry.environment=test",
-        "sentry.release=abc1234"
+        "sentry.release=abc1234",
+        // OrgLockInterceptor resolves the caller's org only while the lock-out is on; the scrubber reads it from there
+        "opsclear.lockout.enabled=true"
 })
 @Import(SentryReportingIntegrationTest.CapturingTransportConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -71,6 +81,10 @@ class SentryReportingIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @MockitoBean private ProjectService projectService;
+    // Fails the @Async invite email listener, to check the async uncaught-exception handler reports
+    @MockitoBean private OrgInviteRepository orgInviteRepository;
+    @Autowired private ApplicationEventPublisher eventPublisher;
+    @Autowired private TransactionTemplate transactionTemplate;
     @Autowired private ProjectMemberRepository projectMemberRepository;
     @Autowired private ProjectRepository projectRepository;
     @Autowired private OrganisationRepository organisationRepository;
@@ -101,7 +115,8 @@ class SentryReportingIntegrationTest {
         callerId = UUID.randomUUID();
         userRepository.save(UserModel.builder().id(callerId).email("reporter@example.com").name("Reporter").build());
         OrganisationModel org = organisationRepository.save(
-                OrganisationModel.builder().name("Sentry Org").slug("SEN").createdBy(callerId).build());
+                OrganisationModel.builder().name("Sentry Org").slug("SEN").createdBy(callerId)
+                        .trialEndsAt(Instant.now().plus(Duration.ofDays(10))).build());
         organisationRepository.saveMember(org.getId(), callerId, OrganisationRole.OWNER);
         orgId = org.getId();
         ENVELOPES.clear();
@@ -151,6 +166,73 @@ class SentryReportingIntegrationTest {
                 .doesNotContainKeys("Authorization", "X-Api-Key", "Cookie");
         assertThat(event.getRequest().getHeaders().values())
                 .noneMatch(value -> value.contains("secret"));
+    }
+
+    @Test
+    @DisplayName("Email addresses in the exception values of a 500, causes included, arrive masked")
+    void unexpectedError_shouldMaskEmails() throws Exception {
+        when(projectService.getProjectsForMember(any(), any())).thenThrow(new DuplicateKeyException(
+                "duplicate key value violates unique constraint \"uk_users_email\" Key (email)=(someone@example.com)",
+                new IllegalStateException("cause mentions other.person@example.org")));
+
+        mockMvc.perform(get(ApiPaths.PROJECTS)
+                        .with(jwt().jwt(j -> j.subject(callerId.toString()).claim("email", "reporter@example.com"))))
+                .andExpect(status().isInternalServerError());
+
+        List<SentryEvent> events = events();
+        assertThat(events).hasSize(1);
+        SentryEvent event = events.get(0);
+        assertThat(event.getExceptions()).extracting(SentryException::getValue).containsExactlyInAnyOrder(
+                "duplicate key value violates unique constraint \"uk_users_email\" Key (email)=([email])",
+                "cause mentions [email]");
+        // Log lines aren't sent (no sentry-logback on the classpath), so the event has no message to mask.
+        assertThat(event.getMessage()).isNull();
+    }
+
+    @Test
+    @DisplayName("The same 500 repeated is reported once")
+    void repeatedError_shouldBeReportedOnce() throws Exception {
+        when(projectService.getProjectsForMember(any(), any())).thenThrow(new IllegalStateException("again"));
+
+        for (int i = 0; i < 3; i++) {
+            mockMvc.perform(get(ApiPaths.PROJECTS)
+                            .with(jwt().jwt(j -> j.subject(callerId.toString()).claim("email", "reporter@example.com"))))
+                    .andExpect(status().isInternalServerError());
+        }
+
+        assertThat(events()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("An exception escaping an @Async listener is reported, masked, through the async handler")
+    void asyncFailure_shouldBeReported() throws Exception {
+        when(orgInviteRepository.findById(any()))
+                .thenThrow(new IllegalStateException("invite lookup failed for someone@example.com"));
+
+        transactionTemplate.executeWithoutResult(status ->
+                eventPublisher.publishEvent(new InviteEmailRequestedEvent(UUID.randomUUID(), "en")));
+
+        List<SentryEvent> events = events();
+        assertThat(events).hasSize(1);
+        SentryEvent event = events.get(0);
+        assertThat(event.getExceptions()).extracting(SentryException::getValue)
+                .containsExactly("invite lookup failed for [email]");
+        assertThat(event.getExceptions()).extracting(SentryException::getType)
+                .containsExactly("IllegalStateException");
+        assertThat(event.getUser()).isNull();
+    }
+
+    @Test
+    @DisplayName("PostgreSQL errors carry no row values (logServerErrorDetail=false)")
+    void databaseError_shouldNotCarryRowValues() {
+        UserModel duplicate = UserModel.builder().id(UUID.randomUUID()).email("reporter@example.com").name("Dup")
+                .build();
+
+        assertThatThrownBy(() -> userRepository.save(duplicate))
+                .isInstanceOf(DuplicateKeyException.class)
+                .hasMessageContaining("uk_users_email")
+                .hasMessageNotContaining("reporter@example.com")
+                .rootCause().hasMessageNotContaining("reporter@example.com");
     }
 
     @Test

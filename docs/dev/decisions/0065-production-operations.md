@@ -137,7 +137,7 @@ No other Actuator endpoint is exposed over HTTP.
   - `sentry.release=${SENTRY_RELEASE:}`
   - `sentry.send-default-pii=false`
   - `sentry.traces-sample-rate` unset (no tracing)
-  - `sentry.max-request-body-size=never`
+  - `sentry.max-request-body-size=none`
 - **Only real errors reach Sentry:**
   - Turn off the starter's automatic MVC exception resolver, which would also report the 4xx
     exceptions `GlobalExceptionHandler` maps.

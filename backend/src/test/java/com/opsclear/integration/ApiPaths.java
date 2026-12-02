@@ -18,6 +18,8 @@ final class ApiPaths {
     static final String ACTUATOR_LINKS = "/api";
     static final String ACTUATOR_INFO  = "/api/info";
     static final String ACTUATOR_ENV   = "/api/env";
+    static final String HEALTH_DB      = "/api/health/db";
+    static final String HEALTH_DISK    = "/api/health/diskSpace";
 
     // --- Users ---
 

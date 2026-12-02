@@ -20,12 +20,15 @@ changing `.env.prod` or `docker-compose.prod.yml`, run on the droplet:
 
 ```sh
 cd ~/OpsClear
-export SENTRY_RELEASE=$(git rev-parse --short HEAD)   # Sentry events carry the deployed commit (ADR-0065)
+echo "SENTRY_RELEASE=$(git rev-parse --short HEAD)" > .env.release   # Sentry release of the backend (ADR-0065)
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-The deploy action exports `SENTRY_RELEASE` the same way. Without it, a recreated backend reports errors with no
-release.
+`.env.release` (git-ignored) holds the commit the backend reports to Sentry as its release. The backend deploy job
+writes it the same way; the frontend job leaves it alone, so a frontend deploy doesn't change the backend's config
+and doesn't recreate it. Write it whenever the backend is rebuilt from a new commit. Other compose commands don't
+need it, and without the file the backend reports no release. `env_file` with `required: false` needs Docker
+Compose 2.24 or later (`docker compose version`).
 
 ## Sign-up and registration: closed until launch, open on launch day
 

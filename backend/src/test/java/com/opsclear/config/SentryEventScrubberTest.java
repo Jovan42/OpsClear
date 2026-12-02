@@ -1,11 +1,12 @@
 package com.opsclear.config;
 
-import com.opsclear.model.OrganisationModel;
-import com.opsclear.repository.OrganisationRepository;
+import com.opsclear.security.OrgLockInterceptor;
 import io.sentry.Breadcrumb;
 import io.sentry.Hint;
 import io.sentry.SentryEvent;
+import io.sentry.protocol.Message;
 import io.sentry.protocol.Request;
+import io.sentry.protocol.SentryException;
 import io.sentry.protocol.User;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,12 +15,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.HashMap;
 import java.util.List;
@@ -28,14 +32,15 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SentryEventScrubber")
 class SentryEventScrubberTest {
 
-    @Mock private OrganisationRepository organisationRepository;
+    @Mock private SentryEventThrottle throttle;
 
     private SentryEventScrubber scrubber;
     private final UUID userId = UUID.randomUUID();
@@ -43,12 +48,14 @@ class SentryEventScrubberTest {
 
     @BeforeEach
     void setUp() {
-        scrubber = new SentryEventScrubber(organisationRepository);
+        scrubber = new SentryEventScrubber(throttle);
+        lenient().when(throttle.allow(any())).thenReturn(true);
     }
 
     @AfterEach
-    void clearSecurityContext() {
+    void clearContexts() {
         SecurityContextHolder.clearContext();
+        RequestContextHolder.resetRequestAttributes();
     }
 
     @Test
@@ -113,11 +120,10 @@ class SentryEventScrubberTest {
     }
 
     @Test
-    @DisplayName("keeps only the user ID from the JWT and sets org_id when the caller has an organisation")
+    @DisplayName("keeps only the user ID from the JWT and sets org_id from the org resolved for the request")
     void execute_shouldKeepUserIdOnlyAndTagOrg_forJwtCaller() {
         authenticateWithJwt();
-        when(organisationRepository.findByMember(userId))
-                .thenReturn(Optional.of(OrganisationModel.builder().id(orgId).build()));
+        requestWithOrg(Optional.of(orgId));
         SentryEvent event = new SentryEvent();
         User user = new User();
         user.setId("something-else");
@@ -142,7 +148,7 @@ class SentryEventScrubberTest {
     void execute_shouldUseApiKeyUser() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 userId.toString(), null, AuthorityUtils.NO_AUTHORITIES));
-        when(organisationRepository.findByMember(userId)).thenReturn(Optional.empty());
+        requestWithOrg(Optional.empty());
 
         SentryEvent result = scrubber.execute(new SentryEvent(), new Hint());
 
@@ -151,15 +157,81 @@ class SentryEventScrubberTest {
     }
 
     @Test
-    @DisplayName("sets no org_id but keeps the user when the org lookup fails")
-    void execute_shouldSkipOrgTag_whenLookupFails() {
+    @DisplayName("sets no org_id when the request has no resolved org (lock-out off, or an allowlisted path)")
+    void execute_shouldSkipOrgTag_whenRequestHasNoResolvedOrg() {
         authenticateWithJwt();
-        when(organisationRepository.findByMember(userId)).thenThrow(new IllegalStateException("database down"));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
 
         SentryEvent result = scrubber.execute(new SentryEvent(), new Hint());
 
         assertThat(result.getUser().getId()).isEqualTo(userId.toString());
         assertThat(result.getTag(SentryEventScrubber.ORG_ID_TAG)).isNull();
+    }
+
+    @Test
+    @DisplayName("masks email addresses in the formatted message, its template and its parameters")
+    void execute_shouldMaskEmailsInMessage() {
+        SentryEvent event = new SentryEvent();
+        Message message = new Message();
+        message.setMessage("Created new user: {} (also a.b+c@sub.example.co.uk)");
+        message.setFormatted("Created new user: someone@example.com (also a.b+c@sub.example.co.uk)");
+        message.setParams(List.of("someone@example.com", "42"));
+        event.setMessage(message);
+
+        Message result = scrubber.execute(event, new Hint()).getMessage();
+
+        assertThat(result.getFormatted()).isEqualTo("Created new user: [email] (also [email])");
+        assertThat(result.getMessage()).isEqualTo("Created new user: {} (also [email])");
+        assertThat(result.getParams()).containsExactly("[email]", "42");
+    }
+
+    @Test
+    @DisplayName("handles a message without template, text or parameters")
+    void execute_shouldHandleEmptyMessage() {
+        SentryEvent event = new SentryEvent();
+        event.setMessage(new Message());
+
+        Message result = scrubber.execute(event, new Hint()).getMessage();
+
+        assertThat(result.getFormatted()).isNull();
+        assertThat(result.getParams()).isNull();
+    }
+
+    @Test
+    @DisplayName("masks email addresses in every exception value, causes included")
+    void execute_shouldMaskEmailsInExceptionValues() {
+        SentryException top = new SentryException();
+        top.setType("DuplicateKeyException");
+        top.setValue("duplicate key: Key (email)=(someone@example.com) already exists.");
+        SentryException cause = new SentryException();
+        cause.setType("PSQLException");
+        cause.setValue("Detail: Key (email)=(someone@example.com) already exists.");
+        SentryException noValue = new SentryException();
+        SentryEvent event = new SentryEvent();
+        event.setExceptions(List.of(top, cause, noValue));
+
+        List<SentryException> result = scrubber.execute(event, new Hint()).getExceptions();
+
+        assertThat(result).extracting(SentryException::getValue).containsExactly(
+                "duplicate key: Key (email)=([email]) already exists.",
+                "Detail: Key (email)=([email]) already exists.",
+                null);
+    }
+
+    @Test
+    @DisplayName("drops the event when the throttle has already let the same error through")
+    void execute_shouldDropEvent_whenThrottled() {
+        when(throttle.allow(any())).thenReturn(false);
+
+        assertThat(scrubber.execute(new SentryEvent(), new Hint())).isNull();
+    }
+
+    @Test
+    @DisplayName("maskEmails leaves text without an email alone and passes null through")
+    void maskEmails_shouldOnlyTouchEmails() {
+        assertThat(SentryEventScrubber.maskEmails("Schedule 42 has invalid timezone 'Mars/Base'"))
+                .isEqualTo("Schedule 42 has invalid timezone 'Mars/Base'");
+        assertThat(SentryEventScrubber.maskEmails(null)).isNull();
     }
 
     @Test
@@ -174,7 +246,6 @@ class SentryEventScrubberTest {
 
         assertThat(result.getUser()).isNull();
         assertThat(result.getTag(SentryEventScrubber.ORG_ID_TAG)).isNull();
-        verifyNoInteractions(organisationRepository);
     }
 
     @Test
@@ -184,7 +255,6 @@ class SentryEventScrubberTest {
                 "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
 
         assertThat(scrubber.execute(new SentryEvent(), new Hint()).getUser()).isNull();
-        verifyNoInteractions(organisationRepository);
     }
 
     @Test
@@ -194,7 +264,6 @@ class SentryEventScrubberTest {
                 new UsernamePasswordAuthenticationToken(userId.toString(), null));
 
         assertThat(scrubber.execute(new SentryEvent(), new Hint()).getUser()).isNull();
-        verifyNoInteractions(organisationRepository);
     }
 
     @Test
@@ -204,13 +273,19 @@ class SentryEventScrubberTest {
                 "not-a-uuid", null, AuthorityUtils.NO_AUTHORITIES));
 
         assertThat(scrubber.execute(new SentryEvent(), new Hint()).getUser()).isNull();
-        verifyNoInteractions(organisationRepository);
     }
 
     private void authenticateWithJwt() {
         Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject(userId.toString())
                 .claim("email", "someone@example.com").build();
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, AuthorityUtils.NO_AUTHORITIES));
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, AuthorityUtils.NO_AUTHORITIES));
+    }
+
+    private static void requestWithOrg(Optional<UUID> orgId) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(OrgLockInterceptor.ORG_ID_ATTRIBUTE, orgId);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
     private static SentryEvent eventWithRequest(Map<String, String> headers, String url) {
