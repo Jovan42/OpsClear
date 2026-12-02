@@ -419,6 +419,12 @@ date set at creation that can differ from the default), so job 4 can apply `Tria
 Order on prod: the backend can ship first with the setting still `true` (nothing changes), then
 switch to `false` once the frontend is live, so the Sign up buttons never point to a 403.
 
+**Amendment (JOB-465, 2026-12-02):** on prod an unset `OPSCLEAR_SIGNUP_OPEN` now means closed
+(`docker-compose.prod.yml` defaults to `false`), so a missing line can't open sign-up. The backend
+property default stays `true`, so dev, tests and CI stay open. Keycloak registration is also off in
+the prod realm until launch (invites to people without an account need a user created by hand), and
+both are switched back on on launch day, see `docs/dev/DEPLOY.md`.
+
 ## References
 
 - JOB-435 (this ADR), PRJ-016 / MIL-054

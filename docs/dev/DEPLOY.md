@@ -23,16 +23,48 @@ cd ~/OpsClear
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-## Launch day: reopen sign-up
+## Sign-up and registration: closed until launch, open on launch day
 
-Until launch, `OPSCLEAR_SIGNUP_OPEN=false` in `.env.prod` closes organisation creation to everyone
-except super users (ADR-0066): `POST /api/organisations` returns 403, the Sign up buttons lead to
-`/early-access`, and invites keep working. Empty or unset means open.
+Two switches keep people out until launch (ADR-0066). Both must be off, because Keycloak
+registration alone lets anyone create an account, and `OPSCLEAR_SIGNUP_OPEN` alone only stops
+organisation creation.
 
-On launch day:
+### Until launch (the current state, set 2026-12-02)
 
-1. Set `OPSCLEAR_SIGNUP_OPEN=true` in `~/OpsClear/.env.prod`.
-2. Restart the backend so it reads the setting (the frontend asks `GET /api/public/signup`, so it
+- `OPSCLEAR_SIGNUP_OPEN=false` in `~/OpsClear/.env.prod`. It closes organisation creation to everyone
+  except super users: `POST /api/organisations` returns 403, the Sign up buttons lead to
+  `/early-access`. An unset or empty value also means closed on prod (the compose default is `false`).
+  Check: `curl -s https://opsclear.app/api/public/signup` returns `{"open":false}`.
+- Keycloak **registration is off** in the `opsclear` realm. Check: the login page has no "Register"
+  link and the registrations URL no longer serves the form.
+- While registration is off, invites to people without an account don't work. To let someone in
+  early, create their user in Keycloak (admin console, Users, Add user), or turn registration on
+  briefly.
+- The realm setting survives restarts and deploys. Prod starts Keycloak with `--import-realm`, which
+  skips a realm that already exists, so `keycloak/realm-export.json` (`registrationAllowed: true`)
+  only matters for a fresh realm. Keep it as is: dev, CI and the invite tests need registration on.
+
+Turning Keycloak registration off or on, run as root on the droplet from any folder (single quotes,
+so the password comes from the container's environment; `kcadm.sh` is not on the host):
+
+```sh
+docker exec opsclear-keycloak-1 sh -c '
+  /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD" &&
+  /opt/keycloak/bin/kcadm.sh update realms/opsclear -s registrationAllowed=false &&
+  /opt/keycloak/bin/kcadm.sh get realms/opsclear --fields registrationAllowed'
+```
+
+If the container name differs: `docker ps --format '{{.Names}}' | grep keycloak`. The last line of
+output shows the new value. The admin console does the same: realm `opsclear`, Realm settings,
+Login, User registration.
+
+### Launch day
+
+In this order:
+
+1. Turn Keycloak registration **on**: the command above with `registrationAllowed=true`.
+2. Set `OPSCLEAR_SIGNUP_OPEN=true` in `~/OpsClear/.env.prod`.
+3. Restart the backend so it reads the setting (the frontend asks `GET /api/public/signup`, so it
    needs no rebuild):
 
    ```sh
@@ -40,8 +72,12 @@ On launch day:
    docker compose -f docker-compose.prod.yml --env-file .env.prod up -d backend
    ```
 
-3. Check `curl -s https://opsclear.app/api/public/signup` returns `{"open":true}`, and that the
-   landing page Sign up button opens the Keycloak registration again.
+4. Reset every trial to launch + 30 days ([Launch day: reset every trial](#launch-day-reset-every-trial-to-launch--30-days)).
+5. Check:
+   - `curl -s https://opsclear.app/api/public/signup` returns `{"open":true}`.
+   - The landing page Sign up button goes to the Keycloak registration.
+   - The login page shows "Register".
+   - A test registration creates an organisation with a 30-day trial.
 
 ## Free trial (ADR-0067)
 
