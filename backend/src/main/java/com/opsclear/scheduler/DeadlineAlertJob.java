@@ -5,6 +5,7 @@ import com.opsclear.model.DeadlineAlertKind;
 import com.opsclear.model.JobModel;
 import com.opsclear.repository.JobDeadlineAlertRepository;
 import com.opsclear.repository.JobRepository;
+import io.sentry.Sentry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -69,6 +70,7 @@ public class DeadlineAlertJob {
                 }
             } catch (RuntimeException e) {
                 log.error("Failed to send {} alert for job {}: {}", kind, job.getId(), e.getMessage(), e);
+                Sentry.captureException(e);
             }
         }
         return sent;

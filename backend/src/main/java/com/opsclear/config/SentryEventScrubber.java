@@ -52,7 +52,7 @@ public class SentryEventScrubber implements SentryOptions.BeforeSendCallback {
     static final String ORG_ID_TAG = "org_id";
     static final String EMAIL_MASK = "[email]";
     static final Set<String> REMOVED_HEADERS = Set.of("authorization", "x-api-key", "cookie");
-    private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+    private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z0-9-]{2,}");
 
     private final SentryEventThrottle throttle;
 

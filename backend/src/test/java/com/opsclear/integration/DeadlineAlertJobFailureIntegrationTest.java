@@ -19,11 +19,13 @@ import com.opsclear.repository.ProjectMemberRepository;
 import com.opsclear.repository.ProjectRepository;
 import com.opsclear.repository.UserRepository;
 import com.opsclear.scheduler.DeadlineAlertJob;
+import io.sentry.Sentry;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -43,6 +45,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.reset;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -114,7 +117,12 @@ class DeadlineAlertJobFailureIntegrationTest {
         doThrow(new DataIntegrityViolationException("simulated failure"))
                 .when(alertRepository).insertIfAbsent(eq(failing), any(), any());
 
-        assertThat(deadlineAlertJob.checkDeadlines(NOW)).isEqualTo(2);
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            assertThat(deadlineAlertJob.checkDeadlines(NOW)).isEqualTo(2);
+
+            // ADR-0065: the failed alert reaches Sentry
+            sentry.verify(() -> Sentry.captureException(any(DataIntegrityViolationException.class)));
+        }
 
         assertThat(dsl.select(JOB_DEADLINE_ALERTS.JOB_ID).from(JOB_DEADLINE_ALERTS).fetch(JOB_DEADLINE_ALERTS.JOB_ID))
                 .containsExactlyInAnyOrder(before, after);

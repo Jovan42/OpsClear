@@ -63,18 +63,59 @@ class SentryEventThrottleTest {
         MutableClock clock = new MutableClock(START);
         SentryEventThrottle throttle = new SentryEventThrottle(clock);
         for (int i = 0; i < SentryEventThrottle.MAX_KEYS; i++) {
-            assertThat(throttle.allow(exceptionEvent("E", "error " + i))).isTrue();
+            assertThat(throttle.allow(exceptionEvent("E", "error " + word(i)))).isTrue();
         }
         // Full and nothing expired: everything is forgotten, so a known error goes through again.
-        assertThat(throttle.allow(exceptionEvent("E", "error 0"))).isTrue();
+        assertThat(throttle.allow(exceptionEvent("E", "error " + word(0)))).isTrue();
 
         clock.now = START.plus(Duration.ofHours(2));
         for (int i = 1; i < SentryEventThrottle.MAX_KEYS; i++) {
-            throttle.allow(exceptionEvent("F", "error " + i));
+            throttle.allow(exceptionEvent("F", "error " + word(i)));
         }
         // Full again: only "error 0" has expired. It's dropped, the recent ones are kept (no clear-all), so a recent
         // error is still throttled.
-        assertThat(throttle.allow(exceptionEvent("F", "error 1"))).isFalse();
+        assertThat(throttle.allow(exceptionEvent("F", "error " + word(1)))).isFalse();
+    }
+
+    @Test
+    @DisplayName("counts errors that differ only in numbers or IDs as the same (a pool timeout during an outage)")
+    void allow_shouldNormaliseNumbersAndIds() {
+        SentryEventThrottle throttle = new SentryEventThrottle(Clock.fixed(START, ZoneOffset.UTC));
+
+        assertThat(throttle.allow(exceptionEvent("org.springframework.jdbc.CannotGetJdbcConnectionException",
+                "HikariPool-1 - Connection is not available, request timed out after 30004ms "
+                        + "(total=0, active=0, idle=0, waiting=1)"))).isTrue();
+        assertThat(throttle.allow(exceptionEvent("org.springframework.jdbc.CannotGetJdbcConnectionException",
+                "HikariPool-1 - Connection is not available, request timed out after 30011ms "
+                        + "(total=0, active=0, idle=0, waiting=2)"))).isFalse();
+        assertThat(throttle.allow(exceptionEvent("org.jooq.exception.NoDataFoundException",
+                "Schedule 0b8a3c1e-5d2f-4a6b-9c7d-1e2f3a4b5c6d not found"))).isTrue();
+        assertThat(throttle.allow(exceptionEvent("org.jooq.exception.NoDataFoundException",
+                "Schedule F1E2D3C4-B5A6-4978-8695-A4B3C2D1E0F9 not found"))).isFalse();
+    }
+
+    @Test
+    @DisplayName("keys on a SHA-256 hash of the normalised text, not the text")
+    void key_shouldBeNormalisedAndHashed() {
+        String key = SentryEventThrottle.key(exceptionEvent("E", "user 0b8a3c1e-5d2f-4a6b-9c7d-1e2f3a4b5c6d took 31ms"));
+
+        assertThat(key).isEqualTo("|E:user <id> took 0ms");
+        assertThat(SentryEventThrottle.hash(key))
+                .isEqualTo(SentryEventThrottle.hash("|E:user <id> took 0ms"))
+                .isNotEqualTo(SentryEventThrottle.hash("|E:user <id> took 0s"))
+                .doesNotContain("user")
+                .hasSize(44);
+    }
+
+    // Distinct keys without digits, which the throttle would normalise away: 0 -> "a", 26 -> "ba", ...
+    private static String word(int i) {
+        StringBuilder word = new StringBuilder();
+        int n = i;
+        do {
+            word.insert(0, (char) ('a' + n % 26));
+            n /= 26;
+        } while (n > 0);
+        return word.toString();
     }
 
     private static SentryEvent logEvent(String template, String formatted) {

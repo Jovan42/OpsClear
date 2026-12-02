@@ -7,6 +7,7 @@ import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.service.EmailService;
 import com.opsclear.service.OrgAccessService;
 import com.opsclear.service.TrialEmail;
+import io.sentry.Sentry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -67,9 +68,11 @@ public class TrialEmailJob {
                     sent++;
                 }
             } catch (RuntimeException e) {
-                // Only the exception class: SMTP errors can contain the owner's address
+                // Only the exception class in the log: SMTP errors can contain the owner's address. Sentry gets the
+                // exception, with addresses masked by SentryEventScrubber (ADR-0065).
                 log.error("Failed to send the trial {} email for org {} ({})", kind, org.getId(),
                         e.getClass().getSimpleName());
+                Sentry.captureException(e);
             }
         }
         return sent;

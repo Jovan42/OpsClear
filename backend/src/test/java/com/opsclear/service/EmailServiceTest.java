@@ -1,6 +1,7 @@
 package com.opsclear.service;
 
 import com.opsclear.exception.ErrorMessages;
+import io.sentry.Sentry;
 import jakarta.mail.BodyPart;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -35,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -182,9 +185,13 @@ class EmailServiceTest {
         doThrow(new MailSendException("550 rejected recipient " + TO + " token " + TOKEN))
                 .when(mailSender).send(any(MimeMessage.class));
 
-        assertThatCode(() -> emailService.sendInvite(invite("en", "Acme Corp", "Olivia Owner")))
-                .doesNotThrowAnyException();
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            assertThatCode(() -> emailService.sendInvite(invite("en", "Acme Corp", "Olivia Owner")))
+                    .doesNotThrowAnyException();
 
+            // ADR-0065: the failure reaches Sentry (SentryEventScrubber masks the address)
+            sentry.verify(() -> Sentry.captureException(any(MailSendException.class)));
+        }
         assertThat(output.getOut())
                 .contains("WARN")
                 .contains("Invite email for invite " + inviteId + " could not be sent (MailSendException)")

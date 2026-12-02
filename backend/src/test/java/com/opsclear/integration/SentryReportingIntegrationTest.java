@@ -10,6 +10,8 @@ import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.repository.ProjectMemberRepository;
 import com.opsclear.repository.ProjectRepository;
 import com.opsclear.repository.UserRepository;
+import com.opsclear.service.EmailService;
+import com.opsclear.service.InviteEmail;
 import com.opsclear.service.ProjectService;
 import io.sentry.Hint;
 import io.sentry.ISerializer;
@@ -85,6 +87,7 @@ class SentryReportingIntegrationTest {
     @MockitoBean private OrgInviteRepository orgInviteRepository;
     @Autowired private ApplicationEventPublisher eventPublisher;
     @Autowired private TransactionTemplate transactionTemplate;
+    @Autowired private EmailService emailService;
     @Autowired private ProjectMemberRepository projectMemberRepository;
     @Autowired private ProjectRepository projectRepository;
     @Autowired private OrganisationRepository organisationRepository;
@@ -220,6 +223,22 @@ class SentryReportingIntegrationTest {
         assertThat(event.getExceptions()).extracting(SentryException::getType)
                 .containsExactly("IllegalStateException");
         assertThat(event.getUser()).isNull();
+    }
+
+    @Test
+    @DisplayName("A failed invite email is reported with the recipient's address masked")
+    void inviteEmailFailure_shouldBeReported() throws Exception {
+        // The test profile sends mail to localhost:3025, where nothing listens in this class, so the send fails
+        emailService.sendInvite(new InviteEmail(UUID.randomUUID(), "invitee@example.com", "en", "Sentry Org",
+                "Reporter", "invite-token", Instant.now().plus(Duration.ofDays(7))));
+
+        List<SentryEvent> events = events();
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getExceptions()).isNotEmpty()
+                .extracting(SentryException::getValue)
+                .noneMatch(value -> value != null && value.contains("invitee@example.com"));
+        assertThat(events.get(0).getExceptions()).extracting(SentryException::getType)
+                .contains("MailSendException");
     }
 
     @Test

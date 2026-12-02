@@ -1,6 +1,7 @@
 package com.opsclear.service;
 
 import com.opsclear.exception.ErrorMessages;
+import io.sentry.Sentry;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
@@ -121,6 +122,8 @@ public class EmailService {
         } catch (Exception e) {
             log.warn("Invite email for invite {} could not be sent ({})", email.inviteId(),
                     e.getClass().getSimpleName());
+            // ADR-0065: email failures reach Sentry (the scrubber masks the address in the message)
+            Sentry.captureException(e);
         }
     }
 

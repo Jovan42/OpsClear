@@ -5,25 +5,35 @@ import io.sentry.protocol.Message;
 import io.sentry.protocol.SentryException;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Lets the same error through to Sentry at most once per {@link #WINDOW} (ADR-0065: the free plan has 5k events a
  * month). A job that fails every minute, for example {@code SchedulerPoller} during a database outage, would
  * otherwise send about 1,440 events a day and use up the quota in days. Two events count as the same error when they
- * have the same message template (if any) and the same exception types and values, causes included. Only the Sentry
- * event is throttled: the error is still logged every time.
+ * have the same message template (if any) and the same exception types and values, causes included, once UUIDs and
+ * numbers are normalised: a pool timeout "after 30004ms (total=0, waiting=1)" and one "after 30011ms (total=0,
+ * waiting=2)" are the same error. Only a SHA-256 hash of that key is kept, not the text. Only the Sentry event is
+ * throttled: the error is still logged every time.
  */
 @Component
 public class SentryEventThrottle {
 
     static final Duration WINDOW = Duration.ofHours(1);
     static final int MAX_KEYS = 1_000;
+    private static final Pattern UUID_PATTERN =
+            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    private static final Pattern DIGITS = Pattern.compile("\\d+");
 
     private final Clock clock;
     private final Map<String, Instant> lastSent = new ConcurrentHashMap<>();
@@ -46,7 +56,7 @@ public class SentryEventThrottle {
             }
         }
         boolean[] allowed = {false};
-        lastSent.compute(key(event), (key, sent) -> {
+        lastSent.compute(hash(key(event)), (key, sent) -> {
             if (sent == null || !sent.plus(WINDOW).isAfter(now)) {
                 allowed[0] = true;
                 return now;
@@ -68,6 +78,16 @@ public class SentryEventThrottle {
                 key.append('|').append(exception.getType()).append(':').append(exception.getValue());
             }
         }
-        return key.toString();
+        return DIGITS.matcher(UUID_PATTERN.matcher(key).replaceAll("<id>")).replaceAll("0");
+    }
+
+    static String hash(String key) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(digest);
+        } catch (NoSuchAlgorithmException e) {
+            // Every JVM has SHA-256
+            throw new IllegalStateException(e);
+        }
     }
 }

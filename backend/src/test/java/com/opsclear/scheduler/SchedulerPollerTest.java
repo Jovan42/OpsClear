@@ -7,12 +7,14 @@ import com.opsclear.model.JobStatus;
 import com.opsclear.repository.RecurringScheduleRepository;
 import com.opsclear.repository.ScheduleMissedRunRepository;
 import com.opsclear.service.ScheduleJobCreator;
+import io.sentry.Sentry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -32,6 +34,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -278,7 +281,11 @@ class SchedulerPollerTest {
         doThrow(new RuntimeException("DB error"))
                 .when(scheduleRepository).updateAfterRun(eq(schedule1.getId()), any(), any(), anyInt());
 
-        poller.tick();
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            poller.tick();
+
+            sentry.verify(() -> Sentry.captureException(any(RuntimeException.class)));
+        }
 
         verify(scheduleRepository).updateAfterRun(eq(schedule2.getId()), any(), any(), anyInt());
         verify(transactionManager).rollback(any());

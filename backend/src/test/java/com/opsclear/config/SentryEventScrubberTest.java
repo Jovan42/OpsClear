@@ -232,6 +232,8 @@ class SentryEventScrubberTest {
         assertThat(SentryEventScrubber.maskEmails("Schedule 42 has invalid timezone 'Mars/Base'"))
                 .isEqualTo("Schedule 42 has invalid timezone 'Mars/Base'");
         assertThat(SentryEventScrubber.maskEmails(null)).isNull();
+        assertThat(SentryEventScrubber.maskEmails("to owner@shop.xn--p1ai and ops@example.co2"))
+                .isEqualTo("to [email] and [email]");
     }
 
     @Test

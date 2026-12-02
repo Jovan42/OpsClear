@@ -11,6 +11,7 @@ import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.repository.SubscriptionTierRepository;
 import com.opsclear.repository.UserRepository;
 import com.opsclear.scheduler.TrialEmailJob;
+import io.sentry.Sentry;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
 import jakarta.mail.internet.MimeMessage;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -39,6 +41,8 @@ import java.util.stream.Collectors;
 import static com.opsclear.generated.jooq.Tables.ORGANISATIONS;
 import static com.opsclear.generated.jooq.Tables.ORG_SUBSCRIPTIONS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * {@link TrialEmailJob} against the real database and an in-memory SMTP server (ADR-0067, JOB-447), with the
@@ -219,7 +223,12 @@ class TrialEmailJobIntegrationTest {
         member(fine, "fine@example.com", OrganisationRole.OWNER, "en");
         member(ended, "ended@example.com", OrganisationRole.OWNER, "en");
 
-        assertThat(trialEmailJob.sendTrialEmails(now)).isEqualTo(2);
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            assertThat(trialEmailJob.sendTrialEmails(now)).isEqualTo(2);
+
+            // ADR-0065: the failed send reaches Sentry
+            sentry.verify(() -> Sentry.captureException(any(RuntimeException.class)));
+        }
 
         assertThat(received(2)).containsOnlyKeys("fine@example.com", "ended@example.com");
         assertThat(endingSentAt(failing)).isNull();
