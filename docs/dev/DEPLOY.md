@@ -7,7 +7,10 @@ committed). The app is served at **https://opsclear.app**.
 ## Deploys
 
 `.github/workflows/deploy.yml` runs on every push to `main`: over SSH it does `git pull` and
-rebuilds the backend and/or frontend service, depending on which paths changed. It doesn't restart
+rebuilds the backend and/or frontend service, depending on which paths changed. Each SSH step has a
+30 minute command timeout (the action's 10 minute default cut off slow builds), and the frontend
+deploy uses `--no-deps` so it doesn't rebuild or recreate the backend. nginx resolves `backend` at
+startup, so the backend container must be running when the frontend is deployed. It doesn't restart
 Keycloak and doesn't re-read changed `.env.prod` values for services it doesn't rebuild. After
 changing `.env.prod` or `docker-compose.prod.yml`, run on the droplet:
 

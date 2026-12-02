@@ -42,6 +42,7 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 30m
           script: |
             set -e
             cd ~/OpsClear
@@ -64,9 +65,10 @@ jobs:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          command_timeout: 30m
           script: |
             set -e
             cd ~/OpsClear
             git pull origin main
-            docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build frontend
+            docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --no-deps frontend
             docker image prune -f
