@@ -212,6 +212,43 @@ sudo certbot renew --dry-run
 **Rolling back:** remove `APP_URL` from `.env.prod`, revert the PR on `main` (the deploy action
 redeploys the old nginx config), and run the `up -d --build` command above.
 
+## Search engines
+
+What crawlers get (JOB-469): `/robots.txt`, `/sitemap.xml` and, for each public page (`/`,
+`/features`, `/early-access`, every `/guide/…` page, `/terms`, `/privacy`, `/refunds`), its own
+HTML file with the page's title, description, canonical URL and link preview tags. The build writes
+them (`frontend/seo/`), with `https://opsclear.app` as the base unless the frontend image is built
+with another `APP_URL` build arg. App routes and unknown URLs get the plain app shell with
+`X-Robots-Tag: noindex`. A new guide page is in the sitemap from the next deploy. The share image is
+`frontend/public/og-image.png`; to change it, edit and run `node scripts/og-image.mjs` in
+`frontend/`.
+
+Check after a deploy that changes any of it:
+
+```bash
+curl -sI https://opsclear.app/robots.txt  | grep -i content-type   # text/plain
+curl -sI https://opsclear.app/sitemap.xml | grep -i content-type   # application/xml
+curl -s  https://opsclear.app/features | grep og:title             # the Features title
+curl -sI https://opsclear.app/projects | grep -i x-robots-tag      # noindex
+```
+
+**First-time setup (by hand, once):**
+
+1. [Google Search Console](https://search.google.com/search-console): add a **Domain** property for
+   `opsclear.app`. Google shows a TXT record: add it in Namecheap, Advanced DNS (host `@`), wait
+   until `dig +short TXT opsclear.app` shows it, then verify.
+2. In Search Console, Sitemaps: submit `https://opsclear.app/sitemap.xml`.
+3. URL inspection: enter `https://opsclear.app/`, then "Request indexing". Same for
+   `https://opsclear.app/features`.
+4. [Bing Webmaster Tools](https://www.bing.com/webmasters): sign in and import the site from Google
+   Search Console (it brings the verification and the sitemap along).
+5. Check the link preview in [LinkedIn Post Inspector](https://www.linkedin.com/post-inspector/)
+   and the `SoftwareApplication` data in the
+   [Rich Results Test](https://search.google.com/test/rich-results) for `https://opsclear.app/`.
+   The test should detect the item without errors, and [validator.schema.org](https://validator.schema.org/)
+   should show it with no errors. "Not eligible" for the rich result is expected: Google also
+   wants `aggregateRating` or `review`, and OpsClear has no real ratings to publish.
+
 ## Domain email
 
 Set up by hand on 2026-11-25 (ADR-0064, ADR-0059). Written down here so the server and the DNS can

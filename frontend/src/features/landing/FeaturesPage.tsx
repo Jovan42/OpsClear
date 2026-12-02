@@ -9,6 +9,7 @@ import { useCatalog } from '../org/useSubscription';
 import DemoTrigger from '../../demo/DemoTrigger';
 import { BookOpen } from 'lucide-react';
 import { guidePageForCard, guidePath } from '../../guide/pages';
+import { usePageTitle } from '../../hooks/usePageTitle';
 import type { DemoSlide } from '../../demo/types';
 import type { AddonCode, SubscriptionAddonResponse } from '../../types';
 
@@ -251,6 +252,7 @@ function Card({ card, badge }: { card: FeatureCard; badge: Badge }) {
 
 export default function FeaturesPage() {
   const { t } = useTranslation('approvalsDashboardSettingsLanding');
+  usePageTitle(t('featuresPage.pageTitle'));
   const { data: catalog } = useCatalog();
   // Memoized so each card's `loadSlides` function keeps a stable identity across
   // re-renders (e.g. useCatalog() resolving from loading to loaded triggers one).

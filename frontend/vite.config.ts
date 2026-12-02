@@ -7,6 +7,7 @@ import mdx from '@mdx-js/rollup'
 import remarkGfm from 'remark-gfm'
 import rehypeSlug from 'rehype-slug'
 import rehypeAutolinkHeadings from 'rehype-autolink-headings'
+import { seoPages } from './seo/plugin'
 
 // ADR-0057: Istanbul instrumentation for E2E coverage, opt-in via `npm run dev:coverage`.
 // With `requireEnv: true`, vite-plugin-istanbul 9.x instruments only when `VITE_COVERAGE=true`
@@ -48,6 +49,8 @@ export default defineConfig({
     guideMdx(),
     react({ include: /\.(mdx|js|jsx|ts|tsx)$/ }),
     tailwindcss(),
+    // JOB-469: per-route HTML with its own head, the app shell and sitemap.xml (build only).
+    seoPages(),
     ...(coverage
       ? [
           istanbul({
@@ -65,7 +68,7 @@ export default defineConfig({
   },
   test: {
     // Unit tests only; Cypress specs live in cypress/ and run with `npm run e2e:run`.
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'seo/**/*.test.ts'],
     environment: 'node',
   },
 })

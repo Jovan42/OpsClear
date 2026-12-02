@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import PublicNav from '../../components/PublicNav';
+import { usePageTitle } from '../../hooks/usePageTitle';
 import PublicFooter from './PublicFooter';
 import { LEGAL_DRAFT, LEGAL_TEXT_HIDDEN } from './legalDraft';
 
@@ -22,6 +23,8 @@ export const LEGAL_LAST_UPDATED = '2026-12-01';
  * other builds show the text with the draft banner.
  */
 export default function LegalPage({ kind }: Readonly<{ kind: LegalKind }>) {
+  const { t } = useTranslation('legal');
+  usePageTitle(t(`${kind}.title`));
   if (LEGAL_TEXT_HIDDEN) return <LegalComingSoon kind={kind} />;
   return <LegalText kind={kind} />;
 }

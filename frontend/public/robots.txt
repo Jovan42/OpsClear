@@ -1,0 +1,22 @@
+# JOB-469: the public pages are open to crawlers; the app, its API and the login pages aren't.
+# App routes also get X-Robots-Tag: noindex from nginx.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /api-docs
+Disallow: /realms/
+Disallow: /resources/
+Disallow: /swagger-ui/
+Disallow: /projects
+Disallow: /overview
+Disallow: /notifications
+Disallow: /settings
+Disallow: /feedback
+Disallow: /org/
+Disallow: /onboarding
+Disallow: /invite/
+Disallow: /admin
+Disallow: /design
+Disallow: /app.html
+
+Sitemap: https://opsclear.app/sitemap.xml

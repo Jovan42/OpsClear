@@ -303,6 +303,7 @@
     "loadError": "Učitavanje statistike nije uspelo."
   },
   "landing": {
+    "pageTitle": "Praćenje statusa poslova za male timove",
     "logIn": "Prijava",
     "features": "Funkcije",
     "goToApp": "Idi na moje projekte →",
@@ -379,6 +380,7 @@
     "perMonthSuffix": "{{currency}}/mes"
   },
   "featuresPage": {
+    "pageTitle": "Funkcije",
     "pageHeading": "Sve što OpsClear može da uradi",
     "backToHome": "← Nazad na početnu",
     "noPreview": "Nema pregleda još",

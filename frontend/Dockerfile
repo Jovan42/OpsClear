@@ -12,6 +12,8 @@ ARG VITE_KEYCLOAK_URL=http://localhost:8180
 ARG VITE_KEYCLOAK_REALM=opsclear
 ARG VITE_KEYCLOAK_CLIENT_ID=opsclear-frontend
 ARG VITE_PADDLE_CLIENT_TOKEN=""
+# JOB-469: base of the canonical URLs, preview tags and sitemap the build writes (seo/plugin.ts).
+ARG APP_URL=https://opsclear.app
 
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL
