@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 import i18n from '../i18n';
@@ -9,6 +9,7 @@ import {
   ANONYMOUS_CACHE_KEY,
   MIGRATED_BY_KEY,
   PreferenceSaveQueue,
+  applyUrlLocale,
   decideInitialPreferences,
   mergeLoadedPreferences,
   mergeUploadPatch,
@@ -55,7 +56,11 @@ interface PreferencesStoreProps {
 
 function PreferencesStore({ userId, children }: PreferencesStoreProps) {
   const cacheKey = userId ? userCacheKey(userId) : ANONYMOUS_CACHE_KEY;
-  const [prefs, setPrefs] = useState<Preferences>(() => readFirstPaint(userId));
+  const [prefs, setPrefs] = useState<Preferences>(() => {
+    // JOB-472: `?lang=` from the link, for anonymous visitors only (saved to their cache).
+    applyUrlLocale(userId, window.location.search);
+    return readFirstPaint(userId);
+  });
   const prefsRef = useRef(prefs);
   // Keys the user changed on this page before the first GET settled (see below); not collected after.
   const changedRef = useRef(new Set<keyof Preferences>());
@@ -83,7 +88,8 @@ function PreferencesStore({ userId, children }: PreferencesStoreProps) {
     [cacheKey],
   );
 
-  useEffect(() => {
+  // A layout effect, so the first paint is already in the chosen language (no English flash).
+  useLayoutEffect(() => {
     void i18n.changeLanguage(prefs.locale);
   }, [prefs.locale]);
 

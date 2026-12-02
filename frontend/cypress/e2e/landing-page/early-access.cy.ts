@@ -103,6 +103,43 @@ describe('Early access page (/early-access)', () => {
   });
 });
 
+// JOB-472: a Serbian ad links to /early-access?lang=sr&utm_campaign=…, so the page opens in
+// Serbian and the sign-up carries locale "sr" with the campaign. Only anonymous visitors take the
+// link's language (the logged-in rule is unit tested in preferencesSync.test.ts).
+describe('Early access page language from the link (?lang=)', () => {
+  it('opens in Serbian with ?lang=sr and signs up with locale "sr" and the campaign', () => {
+    const email = uniqueEmail('early-access-sr');
+    cy.intercept('POST', SIGNUPS_URL).as('signUp');
+
+    cy.visit('/early-access?lang=sr&utm_campaign=test-sr');
+    cy.contains('h1', 'Prijavite se za rani pristup').should('be.visible');
+    cy.get('html').should('have.attr', 'lang', 'sr');
+    cy.get('nav').contains('button', 'SR').should('be.visible');
+
+    cy.get('#signup-email').type(email);
+    cy.contains('label', 'Pošaljite mi email kada se OpsClear pokrene').find('input[type="checkbox"]').check();
+    cy.contains('button', 'Prijavi se za rani pristup').click();
+
+    cy.wait('@signUp').then(({ request, response }) => {
+      expect(response?.statusCode).to.eq(204);
+      expect(request.body).to.deep.include({ email, locale: 'sr', utmCampaign: 'test-sr' });
+    });
+    cy.get('[data-testid="signup-thanks"]').should('contain.text', 'Hvala!');
+    deleteSignup(email);
+
+    // The language sticks on the other public pages, without ?lang.
+    cy.visit('/');
+    cy.get('html').should('have.attr', 'lang', 'sr');
+    cy.get('[data-testid="public-nav-features"]').should('have.text', 'Funkcije');
+  });
+
+  it('stays English with an unknown ?lang=xx', () => {
+    cy.visit('/early-access?lang=xx&utm_campaign=test-xx');
+    cy.contains('h1', 'Join early access').should('be.visible');
+    cy.get('html').should('have.attr', 'lang', 'en');
+  });
+});
+
 describe('Landing Sign up buttons by sign-up status', () => {
   // JOB-464: closed, nothing promises "no credit card" or "start now", since nobody can start yet.
   it('with sign-up closed, both landing buttons read "Join early access", the texts say the trial comes at launch, and the buttons go to /early-access', () => {

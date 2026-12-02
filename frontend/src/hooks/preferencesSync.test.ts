@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { defaults, type Preferences } from './usePreferences';
+import { readSignupLinkParams } from '../features/earlyAccess/emailSignup';
 import {
   ANONYMOUS_CACHE_KEY,
   MIGRATED_BY_KEY,
   PreferenceSaveQueue,
+  applyUrlLocale,
   decideInitialPreferences,
   mergeLoadedPreferences,
   mergeUploadPatch,
   readFirstPaint,
+  readUrlLocale,
   readUnsaved,
   unsavedKey,
   userCacheKey,
@@ -59,6 +62,71 @@ describe('readFirstPaint', () => {
   it('gives the defaults for an unreadable cache', () => {
     stubLocalStorage({ [userCacheKey(ALICE)]: '{not json' });
     expect(readFirstPaint(ALICE)).toEqual(defaults);
+  });
+});
+
+describe('readUrlLocale (JOB-472)', () => {
+  it('reads lang=sr and lang=en', () => {
+    expect(readUrlLocale('?lang=sr')).toBe('sr');
+    expect(readUrlLocale('?lang=en')).toBe('en');
+  });
+
+  it('ignores the case and surrounding spaces', () => {
+    expect(readUrlLocale('?lang=SR')).toBe('sr');
+    expect(readUrlLocale('?lang=En')).toBe('en');
+    expect(readUrlLocale('?lang=%20sr%20')).toBe('sr');
+  });
+
+  it('ignores an unknown, empty or missing lang', () => {
+    expect(readUrlLocale('?lang=xx')).toBeNull();
+    expect(readUrlLocale('?lang=sr-Latn')).toBeNull();
+    expect(readUrlLocale('?lang=')).toBeNull();
+    expect(readUrlLocale('?utm_campaign=x')).toBeNull();
+    expect(readUrlLocale('')).toBeNull();
+  });
+
+  it('finds lang among other parameters, which still reach the sign-up', () => {
+    const search = '?utm_source=meta&lang=sr&utm_campaign=dec-carousel-sr&code=trial';
+    expect(readUrlLocale(search)).toBe('sr');
+    expect(readSignupLinkParams(new URLSearchParams(search))).toEqual({
+      code: 'trial',
+      utmSource: 'meta',
+      utmMedium: undefined,
+      utmCampaign: 'dec-carousel-sr',
+    });
+  });
+});
+
+describe('applyUrlLocale (JOB-472)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sets an anonymous visitor's locale and keeps their other values", () => {
+    const store = stubLocalStorage({ [ANONYMOUS_CACHE_KEY]: JSON.stringify({ theme: 'dark', locale: 'en' }) });
+    applyUrlLocale(null, '?lang=sr&utm_campaign=x');
+    expect(JSON.parse(store.get(ANONYMOUS_CACHE_KEY)!)).toMatchObject({ theme: 'dark', locale: 'sr' });
+    expect(readFirstPaint(null).locale).toBe('sr');
+  });
+
+  it('starts from the defaults for a first visit', () => {
+    stubLocalStorage();
+    applyUrlLocale(null, '?lang=sr');
+    expect(readFirstPaint(null)).toEqual({ ...defaults, locale: 'sr' });
+  });
+
+  it('leaves the anonymous cache alone for an unknown lang', () => {
+    const store = stubLocalStorage({ [ANONYMOUS_CACHE_KEY]: JSON.stringify({ locale: 'sr' }) });
+    applyUrlLocale(null, '?lang=xx');
+    expect(store.get(ANONYMOUS_CACHE_KEY)).toBe(JSON.stringify({ locale: 'sr' }));
+  });
+
+  it("never changes a logged-in user's saved language", () => {
+    const store = stubLocalStorage({ [userCacheKey(ALICE)]: JSON.stringify({ locale: 'en' }) });
+    applyUrlLocale(ALICE, '?lang=sr');
+    expect(store.has(ANONYMOUS_CACHE_KEY)).toBe(false);
+    expect(store.get(userCacheKey(ALICE))).toBe(JSON.stringify({ locale: 'en' }));
+    expect(readFirstPaint(ALICE).locale).toBe('en');
   });
 });
 
