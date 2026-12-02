@@ -2,7 +2,7 @@
 // keys, the first-load decision and the debounced save queue), so they can be unit tested.
 
 import type { UiPreferenceValue } from '../types';
-import { defaults, sanitize, sanitizePartial, type Preferences } from './usePreferences';
+import { defaults, sanitize, sanitizePartial, type Locale, type Preferences } from './usePreferences';
 
 /**
  * The anonymous cache (before login, public pages). Also the legacy key: before ADR-0061
@@ -49,6 +49,39 @@ export function readFirstPaint(userId: string | null): Preferences {
   } catch {
     return defaults;
   }
+}
+
+/**
+ * JOB-472: the language a link asks for with `?lang=en` or `?lang=sr` (any case), so an ad can
+ * open the public pages in its language. Anything else, or no `lang`, gives null.
+ */
+export function readUrlLocale(search: string): Locale | null {
+  const value = new URLSearchParams(search).get('lang')?.trim().toLowerCase();
+  return value === 'en' || value === 'sr' ? value : null;
+}
+
+/**
+ * JOB-472: an anonymous visitor's link language becomes their anonymous `locale`, so it sticks
+ * across the public pages and later visits, and the EN/SR toggle shows it. A logged-in user's
+ * saved preference is left alone: a shared link shouldn't change an account setting.
+ */
+export function applyUrlLocale(userId: string | null, search: string): void {
+  if (userId) return;
+  const locale = readUrlLocale(search);
+  if (locale === null) return;
+  writeCache(ANONYMOUS_CACHE_KEY, { ...readCache(ANONYMOUS_CACHE_KEY), locale });
+}
+
+/**
+ * JOB-472: the URL (path, query, hash) without its `lang` parameter, or null when it has none.
+ * Every other parameter stays, so the early access page still reads `utm_*` and `code`. Once
+ * `lang` is applied it goes, so a visitor who switches to EN and reloads stays in EN.
+ */
+export function urlWithoutLang(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.has('lang')) return null;
+  url.searchParams.delete('lang');
+  return url.pathname + url.search + url.hash;
 }
 
 export function writeCache(key: string, prefs: Preferences): void {

@@ -9,12 +9,14 @@ import {
   ANONYMOUS_CACHE_KEY,
   MIGRATED_BY_KEY,
   PreferenceSaveQueue,
+  applyUrlLocale,
   decideInitialPreferences,
   mergeLoadedPreferences,
   mergeUploadPatch,
   readFirstPaint,
   readUnsaved,
   toUiPatch,
+  urlWithoutLang,
   userCacheKey,
   writeCache,
   writeUnsaved,
@@ -55,7 +57,20 @@ interface PreferencesStoreProps {
 
 function PreferencesStore({ userId, children }: PreferencesStoreProps) {
   const cacheKey = userId ? userCacheKey(userId) : ANONYMOUS_CACHE_KEY;
-  const [prefs, setPrefs] = useState<Preferences>(() => readFirstPaint(userId));
+  const [prefs, setPrefs] = useState<Preferences>(() => {
+    // JOB-472: `?lang=` from the link, for anonymous visitors only (saved to their cache), then
+    // removed from the URL. Only `lang` goes, so the router and the sign-up form still see the
+    // `utm_*` and `code` values. history.state is kept: React Router stores its key there.
+    applyUrlLocale(userId, window.location.search);
+    const withoutLang = urlWithoutLang(window.location.href);
+    if (withoutLang !== null) window.history.replaceState(window.history.state, '', withoutLang);
+    const first = readFirstPaint(userId);
+    // Before the children render, so the first paint is already in this language (no English
+    // flash). The resources are bundled, so i18next switches synchronously (see
+    // i18n/index.test.ts). Running twice under StrictMode is harmless.
+    void i18n.changeLanguage(first.locale);
+    return first;
+  });
   const prefsRef = useRef(prefs);
   // Keys the user changed on this page before the first GET settled (see below); not collected after.
   const changedRef = useRef(new Set<keyof Preferences>());
@@ -83,6 +98,7 @@ function PreferencesStore({ userId, children }: PreferencesStoreProps) {
     [cacheKey],
   );
 
+  // Later changes: the toggle, Settings, the server's values after login.
   useEffect(() => {
     void i18n.changeLanguage(prefs.locale);
   }, [prefs.locale]);
