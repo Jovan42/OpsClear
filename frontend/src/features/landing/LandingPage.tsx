@@ -6,7 +6,9 @@ import PublicNav from '../../components/PublicNav';
 import SupportLink from '../../components/SupportLink';
 import ProductAndPricing from './ProductAndPricing';
 import SocialLinks from './SocialLinks';
-import SignupCta from '../earlyAccess/SignupCta';
+import { CircleCheck, ListChecks, NotebookPen, OctagonAlert, type LucideIcon } from 'lucide-react';
+import SignupCta, { SignupCtaHint } from '../earlyAccess/SignupCta';
+import { useSignupCtaVariant } from '../earlyAccess/useSignups';
 import { POST_LOGIN_REDIRECT_KEY } from '../../auth/postLoginRedirect';
 import { clearPendingInvite, readPendingInvite } from '../org/inviteLink';
 import { usePreferences } from '../../hooks/usePreferences';
@@ -27,10 +29,10 @@ function Hero() {
           {t('landing.hero.subtitle')}
         </p>
         <SignupCta
-          registerLabel={t('landing.hero.getStarted')}
           className="px-8 py-3 rounded-lg text-white font-semibold text-lg hover:opacity-90 transition-opacity"
           style={{ backgroundColor: 'var(--brand)' }}
         />
+        <SignupCtaHint className="mt-4 text-sm text-gray-500 dark:text-gray-400" />
       </div>
     </section>
   );
@@ -55,15 +57,49 @@ function ProblemStatement() {
   );
 }
 
+const HELPS: readonly { key: string; Icon: LucideIcon }[] = [
+  { key: 'status', Icon: ListChecks },
+  { key: 'blockers', Icon: OctagonAlert },
+  { key: 'approvals', Icon: CircleCheck },
+  { key: 'notes', Icon: NotebookPen },
+];
+
+/** JOB-464: what OpsClear does, between the problem and the ask. */
+function HowItHelps() {
+  const { t } = useTranslation('approvalsDashboardSettingsLanding');
+  return (
+    <section className="px-6 py-20" data-testid="landing-how-it-helps">
+      <div className="max-w-4xl mx-auto">
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white text-center mb-10">
+          {t('landing.helps.heading')}
+        </h2>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          {HELPS.map(({ key, Icon }) => (
+            <li key={key} className="flex gap-4 items-start">
+              <Icon className="w-6 h-6 shrink-0 mt-0.5" style={{ color: 'var(--brand)' }} aria-hidden />
+              <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+                <span className="font-semibold text-gray-900 dark:text-white">{t(`landing.helps.${key}.title`)}</span>{' '}
+                {t(`landing.helps.${key}.body`)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 function CTAFooter() {
   const { t } = useTranslation('approvalsDashboardSettingsLanding');
   const { t: tGuide } = useTranslation('guide');
+  const open = useSignupCtaVariant() === 'register';
   return (
     <footer className="px-6 py-20 text-center" style={{ backgroundColor: 'var(--brand)' }}>
-      <h2 className="text-3xl font-bold text-white mb-3">{t('landing.cta.heading')}</h2>
-      <p className="text-white/70 mb-8">{t('landing.cta.subtitle')}</p>
+      <h2 className="text-3xl font-bold text-white mb-3">
+        {open ? t('landing.cta.headingOpen') : t('landing.cta.headingClosed')}
+      </h2>
+      <p className="text-white/70 mb-8">{open ? t('landing.cta.subtitleOpen') : t('landing.cta.subtitleClosed')}</p>
       <SignupCta
-        registerLabel={t('landing.cta.button')}
         className="px-8 py-3 bg-white rounded-lg font-semibold text-lg hover:opacity-90 transition-opacity"
         style={{ color: 'var(--brand)' }}
       />
@@ -134,6 +170,7 @@ export default function LandingPage() {
       <main className="flex-1 bg-white dark:bg-gray-900">
         <Hero />
         <ProblemStatement />
+        <HowItHelps />
         <ProductAndPricing />
       </main>
       <CTAFooter />

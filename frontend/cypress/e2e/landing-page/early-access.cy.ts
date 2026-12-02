@@ -25,14 +25,14 @@ describe('Early access page (/early-access)', () => {
     cy.intercept('POST', SIGNUPS_URL).as('signUp');
 
     cy.visit('/early-access?code=trial&utm_source=linkedin&utm_medium=social&utm_campaign=launch');
-    cy.contains('h1', 'Get notified at launch').should('be.visible');
+    cy.contains('h1', 'Join early access').should('be.visible');
     cy.contains('30 days free, no credit card needed.').should('be.visible');
     cy.get('#signup-code').should('have.value', 'trial');
     cy.contains('a', 'Privacy Policy').should('have.attr', 'href', '/privacy');
 
     cy.get('#signup-email').type(email);
     consentBox().check();
-    cy.contains('button', 'Get notified').click();
+    cy.contains('button', 'Join early access').click();
 
     cy.wait('@signUp').then(({ request, response }) => {
       expect(response?.statusCode).to.eq(204);
@@ -63,7 +63,7 @@ describe('Early access page (/early-access)', () => {
     cy.visit('/early-access?code=NOPE');
     cy.get('#signup-email').type(email);
     consentBox().check();
-    cy.contains('button', 'Get notified').click();
+    cy.contains('button', 'Join early access').click();
 
     cy.get('[data-testid="signup-code-error"]').should('have.text', "This code isn't valid");
     cy.get('[data-testid="signup-thanks"]').should('not.exist');
@@ -74,7 +74,7 @@ describe('Early access page (/early-access)', () => {
     cy.intercept('POST', SIGNUPS_URL, cy.spy().as('signUp'));
     cy.visit('/early-access');
     cy.get('#signup-email').type('not-an-email');
-    cy.contains('button', 'Get notified').click();
+    cy.contains('button', 'Join early access').click();
 
     cy.contains('Enter a valid email address').should('be.visible');
     cy.contains('Tick the box so we can email you at launch').should('be.visible');
@@ -86,7 +86,7 @@ describe('Early access page (/early-access)', () => {
     cy.visit('/early-access');
     cy.get('#signup-email').type(uniqueEmail('early-access-429'));
     consentBox().check();
-    cy.contains('button', 'Get notified').click();
+    cy.contains('button', 'Join early access').click();
 
     cy.get('[role="alert"]').should('contain.text', 'Too many attempts. Wait a minute and try again.');
     cy.get('[data-testid="signup-thanks"]').should('not.exist');
@@ -95,8 +95,8 @@ describe('Early access page (/early-access)', () => {
   it('works at phone width', () => {
     cy.viewport(375, 740);
     cy.visit('/early-access');
-    cy.contains('h1', 'Get notified at launch').should('be.visible');
-    cy.contains('button', 'Get notified').should('be.visible');
+    cy.contains('h1', 'Join early access').should('be.visible');
+    cy.contains('button', 'Join early access').should('be.visible');
     cy.document().then((doc) => {
       expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
     });
@@ -104,35 +104,74 @@ describe('Early access page (/early-access)', () => {
 });
 
 describe('Landing Sign up buttons by sign-up status', () => {
-  it('with sign-up closed, both landing buttons read "Get notified" and go to /early-access', () => {
+  // JOB-464: closed, nothing promises "no credit card" or "start now", since nobody can start yet.
+  it('with sign-up closed, both landing buttons read "Join early access", the texts say the trial comes at launch, and the buttons go to /early-access', () => {
     cy.intercept('GET', STATUS_URL, { body: { open: false } }).as('status');
     cy.visit('/');
     cy.wait('@status');
 
-    cy.contains('button', 'Get started').should('not.exist');
-    cy.contains('button', 'Start now').should('not.exist');
-    cy.get('[data-testid="get-notified-link"]').should('have.length', 2);
-    cy.get('[data-testid="get-notified-link"]').first().should('have.text', 'Get notified').click();
+    cy.contains('button', 'Start your free trial').should('not.exist');
+    cy.get('[data-testid="signup-cta-hint"]').should('have.text', 'Opening soon. Get a 30-day free trial when we launch.');
+    cy.contains('h2', 'Be first to see your whole day on one screen').should('be.visible');
+    cy.contains("Leave your email and we'll let you know the day we open, with 30 days free.").should('be.visible');
+    cy.contains(/no credit card/i).should('not.exist');
+    cy.get('[data-testid="join-early-access-link"]').should('have.length', 2);
+    cy.get('[data-testid="join-early-access-link"]').first().should('have.text', 'Join early access').click();
     cy.location('pathname').should('eq', '/early-access');
-    cy.contains('h1', 'Get notified at launch').should('be.visible');
+    cy.contains('h1', 'Join early access').should('be.visible');
   });
 
-  it('with sign-up closed, the Features page button goes to /early-access', () => {
+  it('with sign-up closed, the Features page button reads "Join early access" and goes to /early-access', () => {
     cy.intercept('GET', STATUS_URL, { body: { open: false } }).as('status');
     cy.visit('/features');
     cy.wait('@status');
 
-    cy.get('[data-testid="get-notified-link"]').should('have.text', 'Get notified').click();
+    cy.get('[data-testid="signup-cta-hint"]').should('have.text', 'Opening soon. Get a 30-day free trial when we launch.');
+    cy.get('[data-testid="join-early-access-link"]').should('have.text', 'Join early access').click();
     cy.location('pathname').should('eq', '/early-access');
   });
 
-  it('with sign-up open, the buttons open registration as before', () => {
+  it('with sign-up open, both landing buttons read "Start your free trial" with the open texts', () => {
     cy.intercept('GET', STATUS_URL, { body: { open: true } }).as('status');
     cy.visit('/');
     cy.wait('@status');
 
-    cy.contains('button', 'Get started').should('be.visible');
-    cy.contains('button', 'Start now').should('be.visible');
-    cy.get('[data-testid="get-notified-link"]').should('not.exist');
+    cy.get('button').filter(':contains("Start your free trial")').should('have.length', 2);
+    cy.get('[data-testid="signup-cta-hint"]').should('have.text', '30 days free. No credit card.');
+    cy.contains('h2', 'See your whole day on one screen').should('be.visible');
+    cy.contains('30 days free, no credit card, set up in minutes.').should('be.visible');
+    cy.get('[data-testid="join-early-access-link"]').should('not.exist');
+  });
+
+  it('with sign-up open, the Features page button reads "Start your free trial"', () => {
+    cy.intercept('GET', STATUS_URL, { body: { open: true } }).as('status');
+    cy.visit('/features');
+    cy.wait('@status');
+
+    cy.contains('button', 'Start your free trial').should('be.visible');
+    cy.get('[data-testid="signup-cta-hint"]').should('have.text', '30 days free. No credit card.');
+  });
+});
+
+describe('Landing "How OpsClear helps" and the Features link (JOB-464)', () => {
+  it('shows the four points and the header Features link opens /features, at phone width', () => {
+    cy.viewport(375, 740);
+    cy.visit('/');
+
+    cy.get('[data-testid="landing-how-it-helps"]').within(() => {
+      cy.contains('h2', 'How OpsClear helps').should('be.visible');
+      cy.get('li').should('have.length', 4);
+      cy.contains("Every job's status at a glance:").should('be.visible');
+      cy.contains('Blockers out in the open:').should('be.visible');
+      cy.contains('Approvals in one click:').should('be.visible');
+      cy.contains('A notes trail you can trust:').should('be.visible');
+    });
+    cy.document().then((doc) => {
+      expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
+    });
+
+    cy.get('[data-testid="public-nav-features"]').should('be.visible').and('have.text', 'Features').click();
+    cy.location('pathname').should('eq', '/features');
+    cy.contains('h1', 'Everything OpsClear can do').should('be.visible');
   });
 });

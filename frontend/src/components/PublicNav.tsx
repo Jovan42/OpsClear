@@ -22,7 +22,10 @@ export default function PublicNav() {
   return (
     <nav className="px-6 h-14 flex items-center justify-between shrink-0" style={{ backgroundColor: 'var(--brand)' }}>
       <Link to="/" aria-label="OpsClear" className="text-lg text-white"><Logo /></Link>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
+        <Link to="/features" className="text-sm text-white/80 hover:text-white transition-colors" data-testid="public-nav-features">
+          {t('landing.features')}
+        </Link>
         <Link to="/guide" className="text-sm text-white/80 hover:text-white transition-colors">
           {tGuide('entry.nav')}
         </Link>

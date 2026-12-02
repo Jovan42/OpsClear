@@ -38,10 +38,11 @@ describe('Public Landing Page (/)', () => {
     cy.visit('/');
     cy.contains("What's actually happening").should('be.visible');
     cy.contains('with your work today?').should('be.visible');
-    cy.contains('button', 'Get started').should('be.visible');
+    cy.get('button').filter(':contains("Start your free trial")').should('have.length', 2);
     cy.contains('The status call is stealing your day').should('be.visible');
+    cy.contains('How OpsClear helps').should('be.visible');
     cy.contains("See what's included. Know what it costs.").should('be.visible');
-    cy.contains('button', 'Start now').should('be.visible');
+    cy.contains('See your whole day on one screen').should('be.visible');
   });
 
   it('redirects an authenticated visitor straight to /projects', () => {
@@ -57,11 +58,11 @@ describe('Public Landing Page (/)', () => {
 
   it('the hero and CTA-footer buttons both navigate to Keycloak registration', () => {
     cy.visit('/');
-    cy.contains('button', 'Get started').click();
+    cy.get('button').filter(':contains("Start your free trial")').first().click();
     cy.url({ timeout: 10000 }).should('include', '/realms/opsclear/protocol/openid-connect/registrations');
 
     cy.visit('/');
-    cy.contains('button', 'Start now').click();
+    cy.get('button').filter(':contains("Start your free trial")').last().click();
     cy.url({ timeout: 10000 }).should('include', '/realms/opsclear/protocol/openid-connect/registrations');
   });
 

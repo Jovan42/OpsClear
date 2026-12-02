@@ -96,7 +96,7 @@ export function signupOutcome(result: { ok: true } | { ok: false; error: unknown
 
 /**
  * What the Sign up buttons do: `register` opens Keycloak registration, `notify` links to
- * /early-access ("Get notified"). Only a confirmed open status registers, so while the status
+ * /early-access ("Join early access"). Only a confirmed open status registers, so while the status
  * loads (or fails) the closed state never flashes open.
  */
 export type SignupCtaVariant = 'register' | 'notify';

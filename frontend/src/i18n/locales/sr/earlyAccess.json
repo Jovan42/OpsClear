@@ -1,10 +1,13 @@
 {
-  "pageTitle": "Obavestite me o pokretanju",
-  "heading": "Obavestite me o pokretanju",
+  "pageTitle": "Prijavite se za rani pristup",
+  "heading": "Prijavite se za rani pristup",
   "intro": "30 dana besplatno, bez kreditne kartice. Ostavite email i javićemo vam dan kada se OpsClear otvori.",
   "backToHome": "← Nazad na početnu",
   "cta": {
-    "getNotified": "Obavestite me"
+    "joinEarlyAccess": "Prijavi se za rani pristup",
+    "startFreeTrial": "Isprobaj besplatno",
+    "closedHint": "Uskoro otvaramo. Kada krenemo, dobijate 30 dana besplatno.",
+    "openHint": "30 dana besplatno. Bez kreditne kartice."
   },
   "form": {
     "emailLabel": "Email",
@@ -18,7 +21,7 @@
     "codeOptional": "(nije obavezno)",
     "codeInvalid": "Ovaj kod nije važeći",
     "honeypotLabel": "Ostavite ovo polje prazno",
-    "submit": "Obavestite me",
+    "submit": "Prijavi se za rani pristup",
     "thanks": "Hvala! Poslaćemo vam email kada se pokrenemo.",
     "invalid": "Proverite email adresu i pokušajte ponovo.",
     "rateLimited": "Previše pokušaja. Sačekajte minut i pokušajte ponovo.",
