@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { signupsApi } from '../../api/signups';
 import type { EmailSignupRequest } from '../../types';
+import { signupCtaVariant, type SignupCtaVariant } from './emailSignup';
 
 export const SIGNUP_STATUS_KEY = ['signups', 'status'];
 
@@ -16,6 +17,12 @@ export function useSignupStatus() {
     staleTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
+}
+
+/** What the public Sign up buttons and the texts around them show: closed (`notify`) until the status says open. */
+export function useSignupCtaVariant(): SignupCtaVariant {
+  const { data: status } = useSignupStatus();
+  return signupCtaVariant(status);
 }
 
 export function useEmailSignUp() {

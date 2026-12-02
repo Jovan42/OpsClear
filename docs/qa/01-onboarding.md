@@ -52,11 +52,13 @@ ONB-08 and ONB-30 repeat the check in the browser.
 1. Open the OpsClear home page.
 2. Click the theme button (sun, moon or screen icon) in the top bar, then the **EN** language button.
 3. Scroll to the bottom of the page and click each social icon in the green footer.
-4. Open `/features`. Open one card's demo and look at the badges.
+4. Click **Features** in the top bar. Open one card's demo and look at the badges.
 5. Click **User guide** in the top bar.
 6. Type `/projects` in the address bar.
 
-- [x] The home page shows the headline, **Get started** and **Log in**
+- [ ] The home page shows the headline, **Start your free trial** with "30 days free. No credit card." under it, and **Features**, **User guide** and **Log in** in the top bar
+- [ ] Below the problem section, **How OpsClear helps** lists four points (job status, blockers, approvals, notes), also at phone width and in dark mode
+- [ ] The green footer reads **See your whole day on one screen**, "30 days free, no credit card, set up in minutes." and **Start your free trial**
 - [x] The theme button cycles light, dark and system, and the page follows it
 - [x] The language button switches the page between English and Serbian and back
 - [ ] The footer shows LinkedIn, X, Facebook and Instagram icons, and each opens the OpsClear account in a new tab
@@ -69,7 +71,7 @@ ONB-08 and ONB-30 repeat the check in the browser.
 ## ONB-03 Registration form checks its input
 **As:** Ana (not registered yet) · **Day:** 1 · **Needs:** nothing
 
-1. On the home page click **Get started**. The **Register** form opens.
+1. On the home page click **Start your free trial**. The **Register** form opens.
 2. Click **Register** with every field empty.
 3. Fill in First name **Ana**, Last name **Petrović**, Email `<mailbox>+ana@<domain>`, a password, and a different text in **Confirm password**. Click **Register**.
 
@@ -96,7 +98,7 @@ ONB-08 and ONB-30 repeat the check in the browser.
 ## ONB-05 The same email can't register twice
 **As:** Anonymous visitor (private window) · **Day:** 1 · **Needs:** ONB-04 done
 
-1. Click **Get started** and register again with `<mailbox>+ana@<domain>`.
+1. Click **Start your free trial** and register again with `<mailbox>+ana@<domain>`.
 2. Click **Back to Login**.
 
 - [x] The form rejects the address with a message that it's already in use, and no second account exists
@@ -528,22 +530,22 @@ judged in Luka's scenarios in the other area files.
 **As:** Anonymous visitor (private window), then the developer (super user) · **Day:** 1 · **Needs:** a super user account on the environment
 
 1. Open `/early-access?code=TRIAL&utm_source=linkedin&utm_medium=social&utm_campaign=launch` on a desktop-width window.
-2. Click **Get notified** without filling anything in.
-3. Type `<mailbox>+waitlist@<domain>`, tick **Email me when OpsClear launches** and click **Get notified**.
+2. Click **Join early access** without filling anything in.
+3. Type `<mailbox>+waitlist@<domain>`, tick **Email me when OpsClear launches** and click **Join early access**.
 4. Open the page again with the same link, sign up the same address again.
-5. Open `/early-access?code=NOPE`, type `<mailbox>+waitlist2@<domain>`, tick the box and click **Get notified**.
+5. Open `/early-access?code=NOPE`, type `<mailbox>+waitlist2@<domain>`, tick the box and click **Join early access**.
 6. Repeat steps 1 and 3 with `<mailbox>+waitlist3@<domain>` on a phone-width window with the **SR** language on.
 7. As the developer, open `/admin` and click **Sign-ups**.
 8. Click **Download CSV** and open the file in a spreadsheet.
 9. Click the bin icon on the `+waitlist3` row and confirm **Delete**.
 
-- [ ] The page shows **Get notified at launch**, "30 days free, no credit card needed…", and **Promo code** prefilled with `TRIAL`
+- [ ] The page shows **Join early access**, "30 days free, no credit card needed…", and **Promo code** prefilled with `TRIAL`
 - [ ] Step 2 shows "Enter your email" and "Tick the box so we can email you at launch", and sends nothing
 - [ ] **Privacy Policy** opens the Privacy Policy in a new tab (the `/privacy` page comes with JOB-420, PR #613), and it lists the launch list
 - [ ] After submitting, the form is replaced by "Thanks! We'll email you when we launch."
 - [ ] The same address again shows the same thank-you, with no error
 - [ ] `NOPE` shows "This code isn't valid" under **Promo code**, and no thank-you
-- [ ] At phone width nothing scrolls sideways, and the Serbian page reads **Obavestite me o pokretanju**
+- [ ] At phone width nothing scrolls sideways, and the Serbian page reads **Prijavite se za rani pristup**
 - [ ] **Sign-ups** lists the list **Early access** with a count, newest first: `+waitlist3` with language `sr`, and `+waitlist` once, with code `TRIAL`, source `linkedin`, medium `social`, campaign `launch`
 - [ ] The CSV file is named `early-access-<today>.csv` and opens with one column per field (date, email, code, redeemed, language, source, medium, campaign)
 - [ ] After **Delete**, the `+waitlist3` row is gone and the count drops by one
@@ -560,7 +562,8 @@ Afterwards, delete the `+waitlist` row too.
 5. As Ana, invite `<mailbox>+closedinvite@<domain>` to Brightline. Open the invite link in a private window, create the account and accept the invite.
 6. As the developer (super user, no organisation yet on this environment), open `/org/new`.
 
-- [ ] The hero, the green footer and the `/features` buttons read **Get notified** and open `/early-access`
+- [ ] The hero, the green footer and the `/features` buttons read **Join early access** and open `/early-access`
+- [ ] The hero and `/features` show "Opening soon. Get a 30-day free trial when we launch." under the button, the green footer reads **Be first to see your whole day on one screen**, and "no credit card" shows nowhere next to these buttons
 - [ ] The new user sees **We're not open yet** and "We'll email you at launch." with their account email, not the create form
 - [ ] **Join the list** first asks for the tick, then shows "Thanks! We'll email you when we launch."
 - [ ] **Log out** signs the user out and returns to the home page

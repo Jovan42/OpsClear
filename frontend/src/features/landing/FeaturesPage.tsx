@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import PublicNav from '../../components/PublicNav';
 import PublicFooter from '../legal/PublicFooter';
-import SignupCta from '../earlyAccess/SignupCta';
+import SignupCta, { SignupCtaHint } from '../earlyAccess/SignupCta';
 import { useCatalog } from '../org/useSubscription';
 import DemoTrigger from '../../demo/DemoTrigger';
 import { BookOpen } from 'lucide-react';
@@ -298,11 +298,10 @@ export default function FeaturesPage() {
 
           <div className="text-center mt-16">
             <SignupCta
-              registerLabel={t('landing.hero.getStarted')}
               className="px-8 py-3 rounded-lg text-white font-semibold text-lg hover:opacity-90 transition-opacity"
               style={{ backgroundColor: 'var(--brand)' }}
             />
-            <p className="text-sm text-gray-400 mt-3">{t('featuresPage.noCreditCard')}</p>
+            <SignupCtaHint className="text-sm text-gray-400 mt-3" />
           </div>
         </div>
       </main>

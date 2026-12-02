@@ -1,10 +1,13 @@
 {
-  "pageTitle": "Get notified at launch",
-  "heading": "Get notified at launch",
+  "pageTitle": "Join early access",
+  "heading": "Join early access",
   "intro": "30 days free, no credit card needed. Leave your email and we'll tell you the day OpsClear opens.",
   "backToHome": "← Back to home",
   "cta": {
-    "getNotified": "Get notified"
+    "joinEarlyAccess": "Join early access",
+    "startFreeTrial": "Start your free trial",
+    "closedHint": "Opening soon. Get a 30-day free trial when we launch.",
+    "openHint": "30 days free. No credit card."
   },
   "form": {
     "emailLabel": "Email",
@@ -18,7 +21,7 @@
     "codeOptional": "(optional)",
     "codeInvalid": "This code isn't valid",
     "honeypotLabel": "Leave this field empty",
-    "submit": "Get notified",
+    "submit": "Join early access",
     "thanks": "Thanks! We'll email you when we launch.",
     "invalid": "Check your email address and try again.",
     "rateLimited": "Too many attempts. Wait a minute and try again.",

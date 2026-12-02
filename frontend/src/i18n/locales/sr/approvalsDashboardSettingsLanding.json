@@ -304,22 +304,42 @@
   },
   "landing": {
     "logIn": "Prijava",
+    "features": "Funkcije",
     "goToApp": "Idi na moje projekte →",
     "hero": {
       "headlineLine1": "Šta se zaista dešava",
       "headlineLine2": "sa vašim poslom danas?",
-      "subtitle": "Jedan ekran vam pokazuje gde je svaki posao, ko je blokiran i šta zahteva vašu pažnju danas. Bez poziva za status, bez jurenja izveštaja. Samo jasnoća.",
-      "getStarted": "Započni"
+      "subtitle": "Jedan ekran vam pokazuje gde je svaki posao, ko je blokiran i šta zahteva vašu pažnju danas. Bez poziva za status, bez jurenja izveštaja. Samo jasnoća."
     },
     "problem": {
       "heading": "Poziv za status vam krade dan",
       "body": "Svaki dan, vlasnici i menadžeri troše sate jureći izveštaje. Ko je blokiran? Šta kasni? Kada će biti gotovo? Odgovor je zakopan u porukama, pozivima i sećanju — a ne negde gde ga zaista možete videti.",
-      "footer": "Napravljeno za vlasnike malih i srednjih preduzeća i operativne menadžere kojima treba istina o njihovom poslu, a ne još jedan sastanak."
+      "footer": "Napravljeno za vlasnike i operativne menadžere malih timova kojima treba istina o njihovom poslu, a ne još jedan sastanak."
+    },
+    "helps": {
+      "heading": "Kako OpsClear pomaže",
+      "status": {
+        "title": "Status svakog posla na prvi pogled:",
+        "body": "Novo, U toku, Blokirano, Završeno."
+      },
+      "blockers": {
+        "title": "Blokade su na videlu:",
+        "body": "ko je zapeo, zašto i od kada."
+      },
+      "approvals": {
+        "title": "Odobrenja jednim klikom:",
+        "body": "zahteve tima odobravate ili odbijate, i sve ostaje zabeleženo."
+      },
+      "notes": {
+        "title": "Beleške na koje možete da se oslonite:",
+        "body": "dogovori ostaju zapisani i niko ih ne menja."
+      }
     },
     "cta": {
-      "heading": "Spremni za jasnoću?",
-      "subtitle": "Počnite odmah. Nije potrebna kreditna kartica.",
-      "button": "Počni odmah"
+      "headingClosed": "Budite među prvima koji vide ceo dan na jednom ekranu",
+      "headingOpen": "Ceo vaš dan na jednom ekranu",
+      "subtitleClosed": "Ostavite email i javićemo vam onog dana kada otvorimo, uz 30 dana besplatno.",
+      "subtitleOpen": "30 dana besplatno, bez kreditne kartice, spremno za par minuta."
     },
     "social": {
       "follow": "Pratite OpsClear",
@@ -362,7 +382,6 @@
     "pageHeading": "Sve što OpsClear može da uradi",
     "backToHome": "← Nazad na početnu",
     "noPreview": "Nema pregleda još",
-    "noCreditCard": "Nije potrebna kreditna kartica.",
     "badges": {
       "base": "Uključeno",
       "addon": "Dodatak",

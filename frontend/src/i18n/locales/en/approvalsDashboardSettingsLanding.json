@@ -303,22 +303,42 @@
   },
   "landing": {
     "logIn": "Log in",
+    "features": "Features",
     "goToApp": "Go to my projects →",
     "hero": {
       "headlineLine1": "What's actually happening",
       "headlineLine2": "with your work today?",
-      "subtitle": "One screen tells you where every job stands, who's blocked, and what needs your attention today. No status calls, no chasing updates. Just clarity.",
-      "getStarted": "Get started"
+      "subtitle": "One screen tells you where every job stands, who's blocked, and what needs your attention today. No status calls, no chasing updates. Just clarity."
     },
     "problem": {
       "heading": "The status call is stealing your day",
       "body": "Every day, owners and managers spend hours chasing updates. Who's blocked? What's late? When will it be done? The answer is buried in messages, calls, and memory — not somewhere you can actually see it.",
-      "footer": "Built for SME owners and operations managers who need the truth about their work, not another meeting."
+      "footer": "Built for owners and operations managers of small teams who need the truth about their work, not another meeting."
+    },
+    "helps": {
+      "heading": "How OpsClear helps",
+      "status": {
+        "title": "Every job's status at a glance:",
+        "body": "New, In progress, Blocked, Completed."
+      },
+      "blockers": {
+        "title": "Blockers out in the open:",
+        "body": "who's stuck, why, and since when."
+      },
+      "approvals": {
+        "title": "Approvals in one click:",
+        "body": "requests from your team, approved or rejected with a record."
+      },
+      "notes": {
+        "title": "A notes trail you can trust:",
+        "body": "agreements written down, never edited."
+      }
     },
     "cta": {
-      "heading": "Ready to get clarity?",
-      "subtitle": "Start now. No credit card required.",
-      "button": "Start now"
+      "headingClosed": "Be first to see your whole day on one screen",
+      "headingOpen": "See your whole day on one screen",
+      "subtitleClosed": "Leave your email and we'll let you know the day we open, with 30 days free.",
+      "subtitleOpen": "30 days free, no credit card, set up in minutes."
     },
     "social": {
       "follow": "Follow OpsClear",
@@ -361,7 +381,6 @@
     "pageHeading": "Everything OpsClear can do",
     "backToHome": "← Back to home",
     "noPreview": "No preview yet",
-    "noCreditCard": "No credit card required.",
     "badges": {
       "base": "Included",
       "addon": "Add-on",
