@@ -16,8 +16,10 @@ world is described in the [README](README.md#test-world).
   `<mailbox>+petra@<domain>`, owns Pine & Pixel Studio. Sara stays a Brightline member and is used
   to check that she can't create a second org (ONB-30). Org switching can't be tested for the same
   reason. The README and ADR-0063 carry the same corrected persona table.
-- **Subscription before anything else.** Until the Owner pays, every org page except the
-  subscription setup shows a wall, so the invite and project steps come after ONB-08.
+- **A free trial first.** A new org starts a 30-day trial with every add-on and up to 5 members
+  and 3 active projects (ADR-0067), so the app works before anyone pays. ONB-08 still buys every
+  add-on in the Paddle sandbox before the invite and project steps, which ends the trial and lifts
+  the trial caps.
 
 **Setup.** One browser profile per persona. Emails are `<mailbox>+ana@<domain>`,
 `<mailbox>+nikola@<domain>`, `<mailbox>+ivana@<domain>`, `<mailbox>+luka@<domain>`,
@@ -116,19 +118,26 @@ ONB-08 and ONB-30 repeat the check in the browser.
 - [x] The empty form shows "Name is required"
 - [x] A one-letter slug shows "Slug must be 2–3 letters"
 - [x] The slug box only takes letters, shows them in capitals and stops at three characters (`brtx` becomes `BRT`)
-- [x] **Create organisation** succeeds and opens **Set up your subscription**, not the projects list
+- [ ] **Create organisation** succeeds and opens **Organisation Settings**, with **Free trial, ends** and a date 30 days away above the plan under **Subscription**
 
-## ONB-07 Nothing works before a subscription
-**As:** Ana (owner) · **Day:** 1 · **Needs:** ONB-06 done, subscription not bought yet
+## ONB-07 The trial before a subscription
+**As:** Ana (owner) · **Day:** 1 · **Needs:** ONB-06 done, subscription not bought yet; JOB-448 deployed; the lock-out switch off (the launch setting; ONB-08 needs it on)
 
 1. Type `/projects`, then `/org/members`, then `/org/invites` in the address bar.
+2. Look at the bar under the top bar on each page, then click the email address in it.
+3. Narrow the browser to phone width and look at the bar again.
+4. Open **Organisation Settings** and scroll to **Subscription**.
 
-- [x] Each address shows **Set up your subscription** again, not the real page
+- [ ] Each address opens the real page, not a wall
+- [ ] The bar says "Trial: 30 days left · Contact us at support@opsclear.app to subscribe." (lock-out is off at launch, so there's no Subscribe link)
+- [ ] The address opens a new email to support@opsclear.app
+- [ ] **Organisation Settings** > **Subscription** shows **Free trial, ends** with the date and the contact address, and no plan picker or **Continue to payment** (lock-out is off)
+- [ ] At phone width the bar wraps onto more lines and nothing is cut off
 
 ## ONB-08 Buy every add-on in the Paddle sandbox
-**As:** Ana (owner) · **Day:** 1 · **Needs:** ONB-01 ticked, ONB-07 done
+**As:** Ana (owner) · **Day:** 1 · **Needs:** ONB-01 ticked, ONB-07 done; the lock-out switch on (`OPSCLEAR_LOCKOUT_ENABLED=true`). With it off (the launch setting), a trial org's **Subscription** shows only **Free trial, ends** and the contact address, with no plan picker and no **Continue to payment** (JOB-448)
 
-1. Under **Base plan**, drag **Team members** and **Active projects** to the smallest values that allow at least 6 people and at least 4 active projects. Plan caps are enforced (ADR-0067), and PRJ-03 in `03-projects.md` creates a fourth active project.
+1. Open **Organisation Settings**. Under **Subscription**, **Base plan**, drag **Team members** and **Active projects** to the smallest values that allow at least 6 people and at least 4 active projects. Plan caps are enforced (ADR-0067), and PRJ-03 in `03-projects.md` creates a fourth active project.
 2. Under **Add-ons**, click each of the 11 cards: Dashboard, Approvals, Notes, Job status history, Milestones, Job relationships, API keys, Job templates, Recurring scheduling, Job links and Job types. Leave **Annual billing** off.
 3. Check the **Monthly total** against **Base price** plus the cards, then click **Continue to payment**.
 4. Open the browser's Network tab, then look at the payment form that opens on the page.
@@ -430,12 +439,12 @@ Don't change their deadlines, assignees or status before the day plan reaches th
 1. Sign Petra up as in ONB-04 (**Petra Stanković**, `<mailbox>+petra@<domain>`) and verify.
 2. On **Create your organisation**, type **Pine & Pixel Studio** with slug `brt` and click **Create organisation**.
 3. Change the slug to `ppx` and click **Create organisation**.
-4. On **Set up your subscription**, leave every add-on unselected, choose the smallest plan, and pay with the sandbox test card (ONB-08, step 5). Check that the payment requests go to Paddle hosts with `sandbox` in the name.
+4. On **Organisation Settings**, under **Subscription**, leave every add-on unselected, choose the smallest plan, and pay with the sandbox test card (ONB-08, step 5). Check that the payment requests go to Paddle hosts with `sandbox` in the name. The plan picker and **Continue to payment** only show while the lock-out switch is on, as in ONB-08.
 5. As Sara, type `/org/new` in the address bar, type "Pine Studio Two" with slug `psx` and click **Create organisation**.
 6. As Petra, open the invite for Brightline that Ana sends to `<mailbox>+petra@<domain>` (Ana: **Invites**, send it first) and click **Accept invite**.
 
 - [x] The slug `brt` is refused with "An organisation with this slug already exists"
-- [x] `ppx` creates **Pine & Pixel Studio** and opens **Set up your subscription**
+- [ ] `ppx` creates **Pine & Pixel Studio** and opens **Organisation Settings**, with **Free trial, ends** above the plan under **Subscription**
 - [x] The payment goes through Paddle sandbox hosts, and **Organisation Settings** then shows the Billing box **Active**
 - [x] Sara's attempt fails with "You already belong to an organisation", and she stays in Brightline only
 - [x] Petra can't accept the Brightline invite while she owns Pine & Pixel, and stays in one org only (known bug: `OrgInviteService.acceptInvite` only checks membership of the same org, so this is expected to fail, job to be linked)

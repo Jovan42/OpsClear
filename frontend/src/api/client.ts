@@ -49,6 +49,26 @@ export async function getAccessToken(): Promise<string | null> {
   return keycloak.token ?? null;
 }
 
+/**
+ * ADR-0067: a locked org's calls get 402 `OrgLocked` (outside the lock-out allowlist) once the lock-out switch is on.
+ * The org may have locked while the app was open, so the caller reloads the org (`onOrgLocked`) and the paywall takes
+ * over without a page reload. No toast: the paywall is the message.
+ */
+export function isOrgLockedError(error: unknown): boolean {
+  if (!axios.isAxiosError(error) || error.response?.status !== 402) return false;
+  return (error.response.data as { error?: string } | undefined)?.error === 'OrgLocked';
+}
+
+const orgLockedHandlers = new Set<() => void>();
+
+/** Runs `handler` on every 402 `OrgLocked` response. Returns a function that removes it. */
+export function onOrgLocked(handler: () => void): () => void {
+  orgLockedHandlers.add(handler);
+  return () => {
+    orgLockedHandlers.delete(handler);
+  };
+}
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
 });
@@ -75,6 +95,10 @@ apiClient.interceptors.response.use(
       // 404 on GET — components handle missing state silently (e.g. deleted schedule)
       // 403 on /super-admin/** — the route redirects as if it doesn't exist, so a
       // toast revealing "Forbidden" would defeat that (see SuperAdminPricingPage)
+      if (isOrgLockedError(error)) {
+        orgLockedHandlers.forEach((handler) => handler());
+        return Promise.reject(error);
+      }
       if (error.config?.skipErrorToast) return Promise.reject(error);
       if (status === 401) return Promise.reject(error);
       if (status === 404 && method === 'get') return Promise.reject(error);

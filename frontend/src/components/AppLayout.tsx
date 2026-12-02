@@ -12,6 +12,7 @@ import { useProjectNavItems, type ProjectNavData } from '../hooks/useProjectNavI
 import { useTheme } from '../hooks/useTheme';
 import { recordProjectVisit } from '../hooks/useRecentProjects';
 import { useJoinedOrganisationToast } from '../features/org/joinedOrganisationToast';
+import TrialBanner from '../features/org/TrialBanner';
 
 function ProjectNav({ projectId, navData }: Readonly<{ projectId: string; navData: ProjectNavData }>) {
   const { items, links, canManageLinks } = navData;
@@ -181,6 +182,7 @@ export default function AppLayout() {
         />
       )}
       <PastDueBanner />
+      <TrialBanner />
       <main className="flex-1">
         <OrgLoader />
         <Outlet />

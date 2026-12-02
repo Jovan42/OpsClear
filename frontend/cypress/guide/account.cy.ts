@@ -8,7 +8,7 @@
 // billing history is a stubbed reply. The earlier credited feedback is database rows too: a
 // real grant would sync to Paddle, as the sample org looks like it has real billing.
 
-import { API, createOrgWithSubscription, tokenFor, uniqueSlug } from '../support/orgApi';
+import { API, createPaidOrgWithoutAddons, tokenFor, uniqueSlug } from '../support/orgApi';
 import { setPreferencesAs } from '../support/preferences';
 import { prepareCapture, shot } from './support/capture';
 import { exact, tr } from './support/i18n';
@@ -22,7 +22,8 @@ const w = emptyWorld();
 const IDEA_TITLE = "Show the client's phone number on the job";
 const IDEA_CREDIT = 20;
 const BUG_TITLE = 'The deadline shows a day early on my phone';
-// An owner whose organisation has no add-ons: what a locked feature looks like
+// An owner whose paid organisation has no add-ons: what a locked feature looks like (a trial
+// org has every add-on, ADR-0067)
 const locked = { email: guideEmail('locked'), orgId: '' };
 
 describe(`Guide screenshots: Account & more (${lang})`, { testIsolation: false }, () => {
@@ -30,7 +31,7 @@ describe(`Guide screenshots: Account & more (${lang})`, { testIsolation: false }
   before(() => {
     seedWorld(w);
     cy.createKeycloakUser(locked.email, 'Sam', 'Okoro');
-    cy.then(() => createOrgWithSubscription(locked.email, 'Bright Spark Electrics', uniqueSlug())).then((id) => {
+    cy.then(() => createPaidOrgWithoutAddons(locked.email, 'Bright Spark Electrics', uniqueSlug())).then((id) => {
       locked.orgId = id;
     });
     cy.then(() => setPreferencesAs(locked.email, { locale: lang, theme: 'light' }));

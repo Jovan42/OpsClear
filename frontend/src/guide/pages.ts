@@ -61,7 +61,7 @@ export const GUIDE_PAGES: readonly GuidePageEntry[] = [
   ]),
   page('create-organisation', 'getting-started', [
     'frontend/src/features/org/CreateOrgPage.tsx',
-    'frontend/src/components/SubscriptionWall.tsx',
+    'frontend/src/features/org/TrialBanner.tsx',
   ]),
   page('invite-team', 'getting-started', [
     'frontend/src/features/org/OrgInvitesPage.tsx',
@@ -190,7 +190,10 @@ export const GUIDE_PAGES: readonly GuidePageEntry[] = [
 
   // Account & more
   page('subscription', 'account-more', [
-    'frontend/src/components/SubscriptionWall.tsx',
+    'frontend/src/features/org/PaywallPage.tsx',
+    'frontend/src/features/org/TrialBanner.tsx',
+    'frontend/src/features/org/TrialBillingNotice.tsx',
+    'frontend/src/features/org/OrgBillingPlan.tsx',
     'frontend/src/components/OrgRequiredRoute.tsx',
     'frontend/src/components/UpgradeCard.tsx',
     'frontend/src/features/org/SubscriptionSection.tsx',

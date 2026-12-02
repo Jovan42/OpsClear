@@ -29,10 +29,8 @@ describe('Organisation Management — Create', () => {
     cy.contains('button', 'Create organisation').click();
     cy.url().should('include', '/org/settings');
 
-    // A freshly-created org has no subscription yet, so /org/settings itself renders
-    // SubscriptionWall at this point, not the settings form — give it one (the real,
-    // non-Paddle endpoint) the same way a real owner would, then reload to see past
-    // it and confirm the org was actually created with the right, normalized values.
+    // Give the org a staged subscription (the real, non-Paddle endpoint), then reload
+    // and confirm the org was actually created with the right, normalized values.
     tokenFor(email).then((token) => {
       cy.request({ method: 'GET', url: `${API}/api/organisations/mine`, headers: { Authorization: `Bearer ${token}` } })
         .then(({ body }: { body: { id: string } }) => cy.setUpOrgSubscription(body.id, token));

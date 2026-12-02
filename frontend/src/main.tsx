@@ -7,6 +7,8 @@ import { AuthProvider } from './auth/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import PreferencesProvider from './hooks/PreferencesProvider';
 import { OrgProvider } from './features/org/OrgContext';
+import { invalidateMyOrg } from './features/org/useOrganisation';
+import { isOrgLockedError, onOrgLocked } from './api/client';
 import { router } from './router';
 import './i18n';
 import './index.css';
@@ -15,11 +17,15 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      retry: 1,
+      // A locked org's 402 (ADR-0067) won't change on a retry
+      retry: (failureCount, error) => !isOrgLockedError(error) && failureCount < 1,
       refetchOnWindowFocus: false,
     },
   },
 });
+
+// ADR-0067: a 402 OrgLocked reloads the org, so the paywall shows without a page reload.
+onOrgLocked(() => invalidateMyOrg(queryClient));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

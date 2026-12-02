@@ -132,8 +132,7 @@ describe('Golden-Path Simulation: Full Project Lifecycle (pre-merge)', () => {
 
       cy.then(() => makeOrgRealisticSubscription(orgId));
 
-      // Fully unlocked org from this point on — the settings page itself only
-      // renders past OrgRequiredRoute's SubscriptionWall once a subscription exists.
+      // Fully unlocked, paid org from this point on.
       cy.visit('/org/settings');
       cy.contains('Organisation Settings').should('be.visible');
       cy.get('input').first().should('have.value', orgName);

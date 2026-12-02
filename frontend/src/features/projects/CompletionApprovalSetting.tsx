@@ -42,7 +42,7 @@ export default function CompletionApprovalSetting({ projectId, project, canEdit,
   const canChange = canEdit && !isCompleted;
   const addonLocked = !isAddonUsableForWrites('APPROVALS');
   const locked = !canChange || isPending || (addonLocked && !enabled);
-  // Routed pages only render once the org has a subscription (OrgRequiredRoute), so a null
+  // Only a paid org (which always has a subscription) can lack the add-on, so a null
   // subscription here means OrgContext hasn't synced it yet: hold the lock note back.
   const showLockedNote = addonLocked && subscription !== null;
   const isOrgOwner = orgMembers?.find((m) => m.userId === userId)?.role === 'OWNER';

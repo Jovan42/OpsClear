@@ -14,7 +14,8 @@ import Skeleton from '../../components/Skeleton';
 import { useCurrentOrg } from './OrgContext';
 import { useOrganisation, useUpdateOrganisation, useDeleteOrganisation, useOrgMembers } from './useOrganisation';
 import { usePageTitle } from '../../hooks/usePageTitle';
-import SubscriptionSection from './SubscriptionSection';
+import OrgBillingPlan from './OrgBillingPlan';
+import { hadPaidSubscription } from './trialAccess';
 import PaddleBillingSection from './PaddleBillingSection';
 import BillingHistorySection from './BillingHistorySection';
 import IdPrefixesSection from './IdPrefixesSection';
@@ -29,7 +30,7 @@ export default function OrgSettingsPage() {
   const { t } = useTranslation(['org', 'common', 'feedback']);
   const navigate = useNavigate();
   const { userId } = useAuth();
-  const { org: ctxOrg, setOrg, clearOrg, hasAddon } = useCurrentOrg();
+  const { org: ctxOrg, setOrg, clearOrg, hasAddon, subscription } = useCurrentOrg();
 
   const { data: org, isLoading } = useOrganisation(ctxOrg?.id ?? null);
   const { data: members = [] } = useOrgMembers(ctxOrg?.id ?? null);
@@ -355,7 +356,7 @@ export default function OrgSettingsPage() {
               {t('org:seeAllFeatures')}
             </Link>
           </div>
-          <SubscriptionSection orgId={org.id} />
+          <OrgBillingPlan orgId={org.id} access={org.access} paidBefore={hadPaidSubscription(subscription)} />
           <PaddleBillingSection orgId={org.id} />
         </section>
       )}

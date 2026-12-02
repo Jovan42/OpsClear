@@ -125,7 +125,7 @@ function AuthenticatedLanding() {
 export default function LandingPage() {
   const { authenticated } = useAuth();
 
-  // TODO MIL-012: branch on subscription state → setup wall
+  // A locked org's paywall (ADR-0067) is shown by OrgRequiredRoute on the page this redirects to
   if (authenticated) return <AuthenticatedLanding />;
 
   return (

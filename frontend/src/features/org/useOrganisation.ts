@@ -10,11 +10,24 @@ import { organisationsApi } from '../../api/organisations';
 import { retryAfterMinutes } from './inviteEmail';
 import type { InviteLanguage, OrgRole, UpdateOrgSettingsRequest } from '../../types';
 
-export function useMyOrg() {
+export const myOrgKey = ['organisations', 'mine'] as const;
+
+/** The caller's org. `refetchInterval` polls it, e.g. on the paywall while a payment is confirmed. */
+export function useMyOrg(refetchInterval?: number | false) {
   return useQuery({
-    queryKey: ['organisations', 'mine'],
+    queryKey: myOrgKey,
     queryFn: () => organisationsApi.mine(),
+    refetchInterval,
   });
+}
+
+/**
+ * Reloads the caller's org, so a changed access state (ADR-0067) shows at once: registered with the API client's
+ * `onOrgLocked` for 402 `OrgLocked`. A reload already running is kept, not restarted, so a burst of 402s from
+ * parallel calls costs one request.
+ */
+export function invalidateMyOrg(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: myOrgKey }, { cancelRefetch: false });
 }
 
 export function useOrganisation(id: string | null) {

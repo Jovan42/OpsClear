@@ -10,7 +10,7 @@
 // getUpdatePaymentMethodTransaction_* set. This spec does NOT duplicate those — it
 // covers the [a]-tagged frontend rendering (badge colors, past-due banner, null-safe
 // transaction fields, read-only-pages-load-fully) and the [b]-tagged PAST_DUE→CANCELED
-// UI-lockout transition, which has no existing coverage anywhere.
+// transition (since ADR-0067: a locked org once the trial is over too).
 //
 // Fixture strategy (ADR-0049 §6's governing principle: prefer a fixture over a live
 // external dependency everywhere except the test whose actual subject is that
@@ -195,7 +195,7 @@ describe('Billing History & Past-Due State', () => {
     cy.deleteKeycloakUser(email);
   });
 
-  it('PAST_DUE → CANCELED: addon-gated pages switch to full lockout only once CANCELED, not while merely PAST_DUE [b]', () => {
+  it('PAST_DUE → CANCELED: addon-gated pages stay open while PAST_DUE; once CANCELED with the trial over, the org is locked [b]', () => {
     const email = uniqueEmail('past-due-to-canceled');
     cy.createKeycloakUser(email, 'E2E', 'Tester');
     createOrgAs(email, 'Sable Corp', uniqueSlug()).then((orgId) => {
@@ -214,9 +214,20 @@ describe('Billing History & Past-Due State', () => {
             // test's subject is the UI's reaction to the resulting state, not the
             // webhook delivery itself.
             seedRealPaddleSubscription(orgId, 'CANCELED').then(() => {
+              // ADR-0067: without real billing the org falls back to its trial. With the
+              // trial over too it's LOCKED. With the lock-out switch off (as in CI) a locked
+              // org keeps every add-on, and one that paid before is told its subscription
+              // (not its trial) has ended; with the switch on it gets the paywall
+              // (free-trial/paywall.cy.ts).
+              cy.task('queryDb', {
+                sql: "UPDATE organisations SET trial_ends_at = now() - interval '1 day' WHERE id = $1",
+                params: [orgId],
+              });
               cy.visit(`/projects/${projectId}/milestones`);
-              cy.contains('is not included in your plan').should('be.visible');
-              cy.contains('button', '+ New Milestone').should('not.exist');
+              cy.get('[data-testid="trial-banner"]')
+                .should('contain.text', 'Your subscription has ended.')
+                .and('not.contain.text', 'trial');
+              cy.contains('button', '+ New Milestone').should('be.visible');
 
               // The billing section itself also disappears once CANCELED —
               // hasRealPaddleBilling() (frontend) requires status !== 'CANCELED'.

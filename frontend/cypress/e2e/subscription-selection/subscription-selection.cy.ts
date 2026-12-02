@@ -41,6 +41,7 @@ import {
   upsertSubscriptionAs,
   API,
 } from '../../support/orgApi';
+import { reportLockoutOn } from '../../support/lockout';
 
 describe('Subscription Selection — Picker UI [a]', () => {
   it('opens the tier/add-on picker driven by the catalog endpoint; adjusting sliders and add-ons updates the running total live with no extra network call', () => {
@@ -48,6 +49,8 @@ describe('Subscription Selection — Picker UI [a]', () => {
     cy.createKeycloakUser(email, 'E2E', 'Tester');
     createOrgAs(email, 'Falcon Corp', uniqueSlug());
 
+    // A trial org: the checkout only shows with the lock-out switch on, which CI runs off
+    reportLockoutOn();
     cy.loginAs(email);
     cy.intercept('GET', '**/api/subscriptions/catalog').as('catalog');
     cy.intercept('GET', '**/api/organisations/*/subscription').as('getSub');
@@ -85,15 +88,18 @@ describe('Subscription Selection — Picker UI [a]', () => {
     getCatalogAs(email).then((catalog) => {
       const saveBanner = new RegExp(`Save.*${catalog.tiers[0].currency}`);
 
+      // A trial org: the checkout only shows with the lock-out switch on, which CI runs off
+      reportLockoutOn();
       cy.loginAs(email);
       cy.visit('/org/settings');
       cy.contains('Base plan').should('be.visible');
 
       cy.get('button[role="switch"]').should('have.attr', 'aria-checked', 'false');
-      cy.contains(saveBanner).should('not.exist');
+      // The save-vs-monthly line itself: org settings also has a "Save changes" button above the prices
+      cy.contains('p', saveBanner).should('not.exist');
       cy.get('button[role="switch"]').click();
       cy.get('button[role="switch"]').should('have.attr', 'aria-checked', 'true');
-      cy.contains(saveBanner).should('be.visible');
+      cy.contains('p', saveBanner).should('be.visible');
 
       cy.deleteKeycloakUser(email);
     });
@@ -104,6 +110,8 @@ describe('Subscription Selection — Picker UI [a]', () => {
     cy.createKeycloakUser(email, 'E2E', 'Tester');
     createOrgAs(email, 'Atlas Corp', uniqueSlug());
 
+    // A trial org: the checkout only shows with the lock-out switch on, which CI runs off
+    reportLockoutOn();
     cy.loginAs(email);
     cy.visit('/org/settings');
     cy.contains('button', 'Continue to payment').should('be.visible');
@@ -166,6 +174,8 @@ describe('Subscription Selection — Picker UI [a]', () => {
       }
 
       createOrgAs(email, 'Comet Corp', uniqueSlug());
+      // A trial org: the checkout only shows with the lock-out switch on, which CI runs off
+      reportLockoutOn();
       cy.loginAs(email);
       cy.visit('/org/settings');
       cy.contains('Base plan').should('be.visible');

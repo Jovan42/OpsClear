@@ -202,5 +202,29 @@
     "RECURRING_SCHEDULING": "Automatsko kreiranje poslova po rasporedu",
     "JOB_LINKS": "Prikačite PR-ove, fajlove i dokumente na bilo koji posao",
     "JOB_TYPES": "Klasifikujte poslove po tipovima na nivou projekta"
+  },
+  "trial": {
+    "bannerOwner_one": "Probni period: još {{count}} dan",
+    "bannerOwner_few": "Probni period: još {{count}} dana",
+    "bannerOwner_other": "Probni period: još {{count}} dana",
+    "bannerSubscribe": "Pretplatite se",
+    "bannerContactUs": "Za pretplatu nam pišite na <email>{{email}}</email>.",
+    "bannerEndingSoon_one": "Probni period ističe za {{count}} dan",
+    "bannerEndingSoon_few": "Probni period ističe za {{count}} dana",
+    "bannerEndingSoon_other": "Probni period ističe za {{count}} dana",
+    "bannerEnded": "Vaš probni period je istekao. Pišite nam na <email>{{email}}</email> da biste nastavili da koristite OpsClear.",
+    "bannerSubscriptionEnded": "Vaša pretplata je istekla. Pišite nam na <email>{{email}}</email> da biste nastavili da koristite OpsClear.",
+    "billingTrialEnds": "Besplatni probni period, ističe {{date}}",
+    "billingTrialEnded": "Vaš besplatni probni period je istekao {{date}}",
+    "billingSubscriptionEnded": "Vaša pretplata je istekla.",
+    "billingContactUs": "Za pretplatu nam pišite na <email>{{email}}</email>.",
+    "paywallOwnerTitle": "Vaš probni period je istekao",
+    "paywallOwnerText": "Vaši podaci su bezbedni. Izaberite paket da biste nastavili.",
+    "paywallMemberTitle": "Probni period vaše organizacije je istekao",
+    "paywallMemberAskOwner": "Zamolite vlasnika organizacije (<b>{{name}}</b>) da uplati pretplatu.",
+    "paywallMemberAskOwnerNoName": "Zamolite vlasnika organizacije da uplati pretplatu.",
+    "paywallMemberSafe": "Vaši podaci su bezbedni. Sve se vraća čim pretplata postane aktivna.",
+    "paywallAccountSettings": "Podešavanja naloga",
+    "paywallLogOut": "Odjavi se"
   }
 }
