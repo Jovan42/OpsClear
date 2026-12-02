@@ -302,6 +302,7 @@
     "loadError": "Failed to load stats."
   },
   "landing": {
+    "pageTitle": "Job status tracking for small teams",
     "logIn": "Log in",
     "features": "Features",
     "goToApp": "Go to my projects →",
@@ -378,6 +379,7 @@
     "perMonthSuffix": "{{currency}}/mo"
   },
   "featuresPage": {
+    "pageTitle": "Features",
     "pageHeading": "Everything OpsClear can do",
     "backToHome": "← Back to home",
     "noPreview": "No preview yet",

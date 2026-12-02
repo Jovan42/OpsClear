@@ -11,6 +11,7 @@ import SignupCta, { SignupCtaHint } from '../earlyAccess/SignupCta';
 import { useSignupCtaVariant } from '../earlyAccess/useSignups';
 import { POST_LOGIN_REDIRECT_KEY } from '../../auth/postLoginRedirect';
 import { clearPendingInvite, readPendingInvite } from '../org/inviteLink';
+import { usePageTitle } from '../../hooks/usePageTitle';
 import { usePreferences } from '../../hooks/usePreferences';
 import { getMostRecentProject } from '../../hooks/useRecentProjects';
 import { useProjectList } from '../projects/useProjects';
@@ -159,7 +160,10 @@ function AuthenticatedLanding() {
 }
 
 export default function LandingPage() {
+  const { t } = useTranslation('approvalsDashboardSettingsLanding');
   const { authenticated } = useAuth();
+  // Same title as the static one in dist/index.html (JOB-469, seo/pages.ts)
+  usePageTitle(t('landing.pageTitle'));
 
   // A locked org's paywall (ADR-0067) is shown by OrgRequiredRoute on the page this redirects to
   if (authenticated) return <AuthenticatedLanding />;
