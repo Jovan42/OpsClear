@@ -47,6 +47,8 @@ jobs:
             set -e
             cd ~/OpsClear
             git pull origin main
+            # Sentry release (ADR-0065): events carry the deployed commit
+            export SENTRY_RELEASE=$(git rev-parse --short HEAD)
             docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build backend
             docker image prune -f
 
@@ -70,6 +72,8 @@ jobs:
             set -e
             cd ~/OpsClear
             git pull origin main
+            # Sentry release (ADR-0065): events carry the deployed commit
+            export SENTRY_RELEASE=$(git rev-parse --short HEAD)
             C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
             $C build frontend
             $C up -d frontend

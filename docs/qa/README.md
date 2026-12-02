@@ -259,4 +259,4 @@ may touch more than one area file.
 | `SuperAdminCreditController` | `14-feedback-admin.md` |
 | `SuperAdminSignupController` | `14-feedback-admin.md` |
 | `PaddleWebhookController` | Not manual: called by Paddle, covered by its integration tests (`12-billing.md` checks the effects) |
-| `HealthController` | Not manual: infra health check |
+| Actuator health (`/api/health`, no controller since ADR-0065) | Not manual: infra health check |

@@ -1,14 +1,18 @@
 package com.opsclear.config;
 
+import io.sentry.Sentry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.lang.reflect.Method;
 import java.util.concurrent.ThreadPoolExecutor;
 
 /**
@@ -21,11 +25,14 @@ import java.util.concurrent.ThreadPoolExecutor;
  *
  * <p>{@code notifications.synchronous=true} (test profile) swaps in a {@link SyncTaskExecutor}, so fan-out finishes
  * before the triggering request returns and integration tests don't race their own cleanup.
+ *
+ * <p>An exception that escapes an {@code @Async} method is logged and reported to Sentry (ADR-0065), since it never
+ * reaches {@code GlobalExceptionHandler}.
  */
 @Configuration
 @EnableAsync
 @Slf4j
-public class AsyncConfig {
+public class AsyncConfig implements AsyncConfigurer {
 
     public static final String NOTIFICATION_EXECUTOR = "notificationExecutor";
 
@@ -49,6 +56,17 @@ public class AsyncConfig {
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(SHUTDOWN_AWAIT_SECONDS);
         return executor;
+    }
+
+    @Override
+    public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
+        return AsyncConfig::logAndCapture;
+    }
+
+    static void logAndCapture(Throwable ex, Method method, Object... params) {
+        log.error("Unexpected error in async method {}.{}: {}", method.getDeclaringClass().getSimpleName(),
+                method.getName(), ex.getMessage(), ex);
+        Sentry.captureException(ex);
     }
 
     // Rejection policy: log and drop instead of throwing back into the after-commit callback.

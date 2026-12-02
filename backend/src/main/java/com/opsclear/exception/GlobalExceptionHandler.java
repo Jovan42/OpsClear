@@ -1,5 +1,6 @@
 package com.opsclear.exception;
 
+import io.sentry.Sentry;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -149,6 +150,8 @@ public class GlobalExceptionHandler {
             log.debug("Client went away: {}", ex.getMessage());
         } else {
             log.error("Unexpected error: {}", ex.getMessage(), ex);
+            // The only handler that reports to Sentry (ADR-0065): the mapped 4xx above are not errors.
+            Sentry.captureException(ex);
         }
         // Nothing can be written to a gone client, and a JSON body can't go into a committed response or an SSE
         // stream (no converter for text/event-stream), so write nothing and let the request end.

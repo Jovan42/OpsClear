@@ -49,6 +49,11 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-aop'
     implementation 'org.springframework.boot:spring-boot-starter-mail'
+    // /api/health from Actuator: database and disk checks (ADR-0065)
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    // Error reporting (ADR-0065): off while SENTRY_DSN is empty
+    implementation 'io.sentry:sentry-spring-boot-starter-jakarta:8.66.0'
 
     // Database
     runtimeOnly 'org.postgresql:postgresql'

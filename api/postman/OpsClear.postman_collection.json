@@ -19,7 +19,7 @@
 							"host": ["{{baseUrl}}"],
 							"path": ["api", "health"]
 						},
-						"description": "Check if API is running"
+						"description": "200 {\"status\":\"UP\"} when the database and disk checks pass, 503 {\"status\":\"DOWN\"} otherwise (Actuator, ADR-0065). No auth."
 					},
 					"response": []
 				}

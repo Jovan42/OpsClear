@@ -1,14 +1,18 @@
 package com.opsclear.config;
 
+import io.sentry.Sentry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.MockedStatic;
+import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.lang.reflect.Method;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -16,9 +20,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.mockStatic;
 
 @ExtendWith(OutputCaptureExtension.class)
-@DisplayName("AsyncConfig notificationExecutor")
+@DisplayName("AsyncConfig")
 class AsyncConfigTest {
 
     private final AsyncConfig asyncConfig = new AsyncConfig();
@@ -74,6 +79,21 @@ class AsyncConfigTest {
             release.countDown();
             pool.shutdown();
         }
+    }
+
+    @Test
+    @DisplayName("an exception escaping an @Async method is logged and reported to Sentry (ADR-0065)")
+    void asyncUncaughtExceptionHandler_shouldLogAndCapture(CapturedOutput output) throws Exception {
+        AsyncUncaughtExceptionHandler handler = asyncConfig.getAsyncUncaughtExceptionHandler();
+        RuntimeException failure = new IllegalStateException("smtp down");
+        Method method = AsyncConfigTest.class.getDeclaredMethod("awaitQuietly", CountDownLatch.class);
+
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            handler.handleUncaughtException(failure, method, "an event");
+
+            sentry.verify(() -> Sentry.captureException(failure));
+        }
+        assertThat(output).contains("Unexpected error in async method AsyncConfigTest.awaitQuietly: smtp down");
     }
 
     private static void awaitQuietly(CountDownLatch latch) {

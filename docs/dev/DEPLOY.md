@@ -20,8 +20,12 @@ changing `.env.prod` or `docker-compose.prod.yml`, run on the droplet:
 
 ```sh
 cd ~/OpsClear
+export SENTRY_RELEASE=$(git rev-parse --short HEAD)   # Sentry events carry the deployed commit (ADR-0065)
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
+
+The deploy action exports `SENTRY_RELEASE` the same way. Without it, a recreated backend reports errors with no
+release.
 
 ## Sign-up and registration: closed until launch, open on launch day
 

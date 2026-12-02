@@ -13,6 +13,12 @@ final class ApiPaths {
     static final String PROJECTS  = "/api/projects";
     static final String USERS     = "/api/users";
 
+    // --- Actuator (ADR-0065): only health is exposed, these must stay unmapped ---
+
+    static final String ACTUATOR_LINKS = "/api";
+    static final String ACTUATOR_INFO  = "/api/info";
+    static final String ACTUATOR_ENV   = "/api/env";
+
     // --- Users ---
 
     static String usersSearch(String query) {
