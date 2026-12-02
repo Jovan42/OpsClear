@@ -5,11 +5,13 @@ import com.opsclear.model.DeadlineAlertKind;
 import com.opsclear.model.JobModel;
 import com.opsclear.repository.JobDeadlineAlertRepository;
 import com.opsclear.repository.JobRepository;
+import io.sentry.Sentry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -21,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -168,7 +171,12 @@ class DeadlineAlertJobTest {
                 .thenThrow(new IllegalStateException("DB error"));
         givenNewAlert(next, DeadlineAlertKind.OVERDUE);
 
-        int sent = deadlineAlertJob.checkDeadlines(NOW);
+        int sent;
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            sent = deadlineAlertJob.checkDeadlines(NOW);
+
+            sentry.verify(() -> Sentry.captureException(any(IllegalStateException.class)));
+        }
 
         assertThat(sent).isEqualTo(1);
         verify(eventPublisher, times(1)).publishEvent(any(Object.class));

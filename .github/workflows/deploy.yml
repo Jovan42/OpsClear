@@ -47,6 +47,9 @@ jobs:
             set -e
             cd ~/OpsClear
             git pull origin main
+            # Sentry release (ADR-0065): the backend reads the deployed commit from this git-ignored file.
+            # Only the backend deploy writes it, so a frontend deploy doesn't change the backend's config.
+            echo "SENTRY_RELEASE=$(git rev-parse --short HEAD)" > .env.release
             docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build backend
             docker image prune -f
 

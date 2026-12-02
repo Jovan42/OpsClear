@@ -1,16 +1,20 @@
 package com.opsclear.service;
 
 import com.opsclear.exception.ErrorResponse;
+import com.opsclear.exception.ForbiddenException;
 import com.opsclear.exception.GlobalExceptionHandler;
+import com.opsclear.exception.NotFoundException;
 import com.opsclear.exception.TooManyRequestsException;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.sentry.Sentry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +33,9 @@ import java.io.IOException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 
 @DisplayName("GlobalExceptionHandler — generic catch-all")
 class GlobalExceptionHandlerTest {
@@ -173,6 +180,43 @@ class GlobalExceptionHandlerTest {
 
         assertThat(handler.handleGeneric(new RuntimeException("boom"), committed)).isNull();
         assertThat(errorLogs()).isEqualTo(1);
+    }
+
+    // --- Sentry (ADR-0065): only the catch-all reports ---
+
+    @Test
+    @DisplayName("handleGeneric_shouldReportToSentry_forAnUnexpectedError")
+    void handleGeneric_shouldReportToSentry_forAnUnexpectedError() {
+        RuntimeException failure = new RuntimeException("unexpected db failure");
+
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            handler.handleGeneric(failure, new MockHttpServletResponse());
+
+            sentry.verify(() -> Sentry.captureException(failure));
+        }
+    }
+
+    @Test
+    @DisplayName("handleGeneric_shouldNotReportToSentry_whenTheClientHasGone")
+    void handleGeneric_shouldNotReportToSentry_whenTheClientHasGone() {
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            handler.handleGeneric(new IOException("Broken pipe"), new MockHttpServletResponse());
+
+            sentry.verify(() -> Sentry.captureException(any()), never());
+        }
+    }
+
+    @Test
+    @DisplayName("mapped 4xx handlers should not report to Sentry")
+    void clientErrorHandlers_shouldNotReportToSentry() {
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            assertThat(handler.handleNotFound(new NotFoundException("Job not found")).getStatusCode())
+                    .isEqualTo(HttpStatus.NOT_FOUND);
+            assertThat(handler.handleForbidden(new ForbiddenException("Forbidden")).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+
+            sentry.verifyNoInteractions();
+        }
     }
 
     // An SSE response as the notification stream leaves it: text/event-stream, committed by the opening heartbeat.

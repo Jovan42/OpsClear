@@ -3,6 +3,7 @@ package com.opsclear.integration;
 import com.opsclear.generated.jooq.tables.records.RecurringSchedulesRecord;
 import com.opsclear.model.JobTemplateModel;
 import com.opsclear.model.OrganisationModel;
+import io.sentry.Sentry;
 import org.jooq.DSLContext;
 import com.opsclear.model.OrganisationRole;
 import com.opsclear.model.ProjectMemberModel;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,6 +44,8 @@ import static com.opsclear.generated.jooq.Tables.RECURRING_SCHEDULES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -478,7 +482,12 @@ class SchedulerPollerIntegrationTest {
                 .where(RECURRING_SCHEDULES.ID.eq(saved.getId()))
                 .execute();
 
-        assertThatCode(() -> poller.tick()).doesNotThrowAnyException();
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            assertThatCode(() -> poller.tick()).doesNotThrowAnyException();
+
+            // ADR-0065: the failed schedule reaches Sentry
+            sentry.verify(() -> Sentry.captureException(any(Exception.class)));
+        }
         assertThat(jobRepository.findByProjectIdAndDeletedAtIsNull(projectId)).isEmpty();
     }
 

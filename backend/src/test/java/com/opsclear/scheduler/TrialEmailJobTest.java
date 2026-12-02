@@ -7,6 +7,7 @@ import com.opsclear.repository.OrganisationRepository;
 import com.opsclear.service.EmailService;
 import com.opsclear.service.OrgAccessService;
 import com.opsclear.service.TrialEmail;
+import io.sentry.Sentry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -30,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -174,7 +177,11 @@ class TrialEmailJobTest {
         lenient().doThrow(new MailSendException("550 rejected ana@example.com")).when(emailService)
                 .sendTrialEnding(argThat(email -> email.orgId().equals(failing.getId())));
 
-        assertThat(job.sendTrialEmails(NOW)).isEqualTo(2);
+        try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+            assertThat(job.sendTrialEmails(NOW)).isEqualTo(2);
+
+            sentry.verify(() -> Sentry.captureException(any(MailSendException.class)));
+        }
 
         verify(organisationRepository).markTrialEndingEmailSent(before.getId(), NOW);
         verify(organisationRepository, never()).markTrialEndingEmailSent(eq(failing.getId()), any());

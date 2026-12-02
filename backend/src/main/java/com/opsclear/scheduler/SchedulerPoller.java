@@ -5,6 +5,7 @@ import com.opsclear.generated.jooq.tables.records.RecurringSchedulesRecord;
 import com.opsclear.repository.RecurringScheduleRepository;
 import com.opsclear.repository.ScheduleMissedRunRepository;
 import com.opsclear.service.ScheduleJobCreator;
+import io.sentry.Sentry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,6 +45,7 @@ public class SchedulerPoller {
                 transactionTemplate.executeWithoutResult(status -> processSchedule(schedule, now));
             } catch (Exception e) {
                 log.error("Failed to process schedule {}: {}", schedule.getId(), e.getMessage(), e);
+                Sentry.captureException(e);
             }
         }
     }

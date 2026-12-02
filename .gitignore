@@ -20,6 +20,8 @@ frontend/.nyc_output/
 .env.local
 .env.*.local
 .env.prod
+# Sentry release of the running backend, written on the droplet by the backend deploy (ADR-0065)
+.env.release
 *.key
 *.pem
 

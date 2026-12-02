@@ -137,7 +137,7 @@ No other Actuator endpoint is exposed over HTTP.
   - `sentry.release=${SENTRY_RELEASE:}`
   - `sentry.send-default-pii=false`
   - `sentry.traces-sample-rate` unset (no tracing)
-  - `sentry.max-request-body-size=never`
+  - `sentry.max-request-body-size=none`
 - **Only real errors reach Sentry:**
   - Turn off the starter's automatic MVC exception resolver, which would also report the 4xx
     exceptions `GlobalExceptionHandler` maps.
@@ -148,6 +148,11 @@ No other Actuator endpoint is exposed over HTTP.
   headers and any query string, keeps `user.id` only (no email, username or IP), and adds the
   `org_id` tag when the request has an org context. User ID and org come from the existing security
   context set by `UserSyncFilter`.
+  *Implementation note (JOB-437):* the security context holds only the user. The org comes from the
+  one `OrgLockInterceptor` resolves for the request, which it does only while the lock-out is on, so
+  `org_id` appears once `OPSCLEAR_LOCKOUT_ENABLED=true` (JOB-432). The callback makes no database
+  call. It also masks email addresses in messages and exception values, and the same error is sent
+  at most once an hour.
 - **Compose:** pass `SENTRY_DSN`, `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` to `backend` with empty
   defaults, and list them in `.env.prod.example`.
 - **Release:** `deploy.yml` runs `export SENTRY_RELEASE=$(git rev-parse --short HEAD)` before

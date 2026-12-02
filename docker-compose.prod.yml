@@ -102,6 +102,16 @@ services:
       OPSCLEAR_TRIAL_MAX_PROJECTS: ${OPSCLEAR_TRIAL_MAX_PROJECTS:-3}
       # Lock-out switch (ADR-0067 amendment): false until Paddle is live (JOB-432), so expired trials aren't blocked.
       OPSCLEAR_LOCKOUT_ENABLED: ${OPSCLEAR_LOCKOUT_ENABLED:-false}
+      # Error reporting (ADR-0065). Empty SENTRY_DSN: Sentry off. The environment defaults here, since an empty
+      # value would reach Spring as empty. SENTRY_RELEASE comes from .env.release (env_file below), not from here.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+    # SENTRY_RELEASE=<deployed commit>, written by the backend deploy (deploy.yml, DEPLOY.md) and git-ignored. It's a
+    # file, not a ${VAR}, so a frontend-only deploy leaves the backend's config unchanged and doesn't recreate it
+    # through depends_on (JOB-468). Missing file: no release.
+    env_file:
+      - path: .env.release
+        required: false
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
