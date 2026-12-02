@@ -97,7 +97,7 @@ class PaddleWebhookServiceTest {
 
         assertThatThrownBy(() -> service.handle(null, body))
                 .isInstanceOf(ForbiddenException.class);
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -109,7 +109,7 @@ class PaddleWebhookServiceTest {
 
         assertThatThrownBy(() -> service.handle(header, body))
                 .isInstanceOf(ForbiddenException.class);
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -120,7 +120,7 @@ class PaddleWebhookServiceTest {
 
         assertThatThrownBy(() -> service.handle(header, body))
                 .isInstanceOf(ForbiddenException.class);
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -135,7 +135,7 @@ class PaddleWebhookServiceTest {
 
         assertThatThrownBy(() -> serviceWithEmptySecret.handle(header, body))
                 .isInstanceOf(ForbiddenException.class);
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -163,11 +163,11 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBody("subscription.created", "active");
         String header = "not-a-key-value-pair;" + signatureHeader(body, SECRET);
         UUID subscriptionId = givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null)).thenReturn(1);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null)).thenReturn(1);
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null);
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null);
     }
 
     @Test
@@ -176,11 +176,11 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBody("subscription.created", "active");
         String header = "foo=bar;" + signatureHeader(body, SECRET);
         givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null)).thenReturn(1);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null)).thenReturn(1);
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null);
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null);
     }
 
     @Test
@@ -208,12 +208,12 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBody("subscription.updated", paddleStatus);
         String header = signatureHeader(body, SECRET);
         givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", localStatus, null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", localStatus, null, null, null))
                 .thenReturn(1);
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", localStatus, null, null);
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", localStatus, null, null, null);
     }
 
     @Test
@@ -224,7 +224,7 @@ class PaddleWebhookServiceTest {
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -236,9 +236,9 @@ class PaddleWebhookServiceTest {
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
         verify(orgSubscriptionRepository, never()).createFromPaddleWebhook(
-                any(), any(), any(), any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -248,11 +248,11 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBody("subscription.created", "active");
         String header = signatureHeader(body, SECRET);
         givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null)).thenReturn(0);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null)).thenReturn(0);
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null);
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null);
     }
 
     @Test
@@ -261,13 +261,13 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBody("subscription.created", "active");
         String header = signatureHeader(body, SECRET);
         givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null)).thenReturn(1);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null)).thenReturn(1);
 
         service.handle(header, body);
         service.handle(header, body);
 
         verify(orgSubscriptionRepository, times(2))
-                .updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null);
+                .updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null);
     }
 
     // --- scheduled cancellation (JOB-197) ---
@@ -279,12 +279,12 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBodyWithScheduledChange("subscription.updated", "active", "cancel", effectiveAt);
         String header = signatureHeader(body, SECRET);
         givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(eq(orgId), eq("sub_123"), eq("ACTIVE"), eq(effectiveAt), any()))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(eq(orgId), eq("sub_123"), eq("ACTIVE"), eq(effectiveAt), any(), isNull()))
                 .thenReturn(1);
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", effectiveAt, null);
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", effectiveAt, null, null);
     }
 
     @Test
@@ -293,11 +293,11 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBody("subscription.updated", "active");
         String header = signatureHeader(body, SECRET);
         givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null)).thenReturn(1);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null)).thenReturn(1);
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository).updateFromPaddleWebhook(eq(orgId), eq("sub_123"), eq("ACTIVE"), isNull(), any());
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(eq(orgId), eq("sub_123"), eq("ACTIVE"), isNull(), any(), isNull());
     }
 
     @Test
@@ -307,11 +307,11 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBodyWithScheduledChange("subscription.updated", "paused", "pause", effectiveAt);
         String header = signatureHeader(body, SECRET);
         givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "CANCELED", null, null)).thenReturn(1);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "CANCELED", null, null, null)).thenReturn(1);
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository).updateFromPaddleWebhook(eq(orgId), eq("sub_123"), eq("CANCELED"), isNull(), any());
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(eq(orgId), eq("sub_123"), eq("CANCELED"), isNull(), any(), isNull());
     }
 
     // --- current billing period / pending downgrade rollover (JOB-198) ---
@@ -323,12 +323,12 @@ class PaddleWebhookServiceTest {
         String body = subscriptionEventBodyWithPeriod("subscription.updated", "active", periodStart);
         String header = signatureHeader(body, SECRET);
         givenOrgResolvesToExistingSubscription();
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, periodStart))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, periodStart, null))
                 .thenReturn(1);
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, periodStart);
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, periodStart, null);
         verify(orgSubscriptionRepository, never()).applyPendingDowngrade(any());
     }
 
@@ -346,7 +346,7 @@ class PaddleWebhookServiceTest {
         String header = signatureHeader(body, SECRET);
         when(organisationRepository.findIdByPaddleCustomerId("ctm_123")).thenReturn(Optional.of(orgId));
         when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, newPeriodStart))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, newPeriodStart, null))
                 .thenReturn(1);
 
         service.handle(header, body);
@@ -368,7 +368,7 @@ class PaddleWebhookServiceTest {
         String header = signatureHeader(body, SECRET);
         when(organisationRepository.findIdByPaddleCustomerId("ctm_123")).thenReturn(Optional.of(orgId));
         when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, newPeriodStart))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, newPeriodStart, null))
                 .thenReturn(1);
 
         service.handle(header, body);
@@ -389,7 +389,7 @@ class PaddleWebhookServiceTest {
         String header = signatureHeader(body, SECRET);
         when(organisationRepository.findIdByPaddleCustomerId("ctm_123")).thenReturn(Optional.of(orgId));
         when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, periodStart))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, periodStart, null))
                 .thenReturn(1);
 
         service.handle(header, body);
@@ -411,7 +411,7 @@ class PaddleWebhookServiceTest {
         String header = signatureHeader(body, SECRET);
         when(organisationRepository.findIdByPaddleCustomerId("ctm_123")).thenReturn(Optional.of(orgId));
         when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, newPeriodStart))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, newPeriodStart, null))
                 .thenReturn(1);
 
         service.handle(header, body);
@@ -443,8 +443,8 @@ class PaddleWebhookServiceTest {
         service.handle(header, body);
 
         verify(orgSubscriptionRepository).createFromPaddleWebhook(
-                orgId, tierId, "MONTHLY", Set.of(addonId), "sub_123", "ACTIVE", null, null);
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+                orgId, tierId, "MONTHLY", Set.of(addonId), "sub_123", "ACTIVE", null, null, null);
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -463,7 +463,7 @@ class PaddleWebhookServiceTest {
         service.handle(header, body);
 
         verify(orgSubscriptionRepository).createFromPaddleWebhook(
-                orgId, tierId, "ANNUAL", Set.of(), "sub_123", "ACTIVE", null, null);
+                orgId, tierId, "ANNUAL", Set.of(), "sub_123", "ACTIVE", null, null, null);
     }
 
     @Test
@@ -477,7 +477,7 @@ class PaddleWebhookServiceTest {
         service.handle(header, body);
 
         verify(orgSubscriptionRepository, never()).createFromPaddleWebhook(
-                any(), any(), any(), any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -493,7 +493,7 @@ class PaddleWebhookServiceTest {
         service.handle(header, body);
 
         verify(orgSubscriptionRepository, never()).createFromPaddleWebhook(
-                any(), any(), any(), any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -516,7 +516,7 @@ class PaddleWebhookServiceTest {
         service.handle(header, body);
 
         verify(orgSubscriptionRepository).createFromPaddleWebhook(
-                orgId, tierId, "MONTHLY", Set.of(), "sub_123", "ACTIVE", null, null);
+                orgId, tierId, "MONTHLY", Set.of(), "sub_123", "ACTIVE", null, null, null);
     }
 
     // --- existing row: plan re-sync from Paddle's items (JOB-459) ---
@@ -554,14 +554,14 @@ class PaddleWebhookServiceTest {
         OrgSubscriptionModel subscription = givenExistingRow(null, PERIOD_START);
         String body = subscriptionEventBodyWithItemsAndPeriod(
                 "subscription.activated", "active", List.of("pri_tier_monthly", "pri_addon"), PERIOD_START);
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, PERIOD_START))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, PERIOD_START, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
 
         InOrder inOrder = inOrder(orgSubscriptionRepository);
         inOrder.verify(orgSubscriptionRepository)
-                .updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, PERIOD_START);
+                .updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, PERIOD_START, null);
         inOrder.verify(orgSubscriptionRepository)
                 .updatePlanFromPaddleWebhook(subscription.getId(), tierId, "MONTHLY", Set.of(addonId));
     }
@@ -573,7 +573,7 @@ class PaddleWebhookServiceTest {
         givenTierWithPrices(tierId);
         OrgSubscriptionModel subscription = givenExistingRow(null, null);
         String body = subscriptionEventBodyWithItems("subscription.updated", "active", List.of("pri_tier_annual"));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -589,7 +589,7 @@ class PaddleWebhookServiceTest {
         givenExistingRow(UUID.randomUUID(), PERIOD_START);
         String body = subscriptionEventBodyWithItemsAndPeriod(
                 "subscription.updated", "active", List.of("pri_tier_monthly"), PERIOD_START);
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, PERIOD_START))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, PERIOD_START, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -605,7 +605,7 @@ class PaddleWebhookServiceTest {
     void handle_shouldKeepActivePlan_whenDowngradePendingAndEventHasNoPeriod() {
         givenExistingRow(UUID.randomUUID(), PERIOD_START);
         String body = subscriptionEventBodyWithItems("subscription.canceled", "canceled", List.of("pri_tier_monthly"));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "CANCELED", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "CANCELED", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -622,7 +622,7 @@ class PaddleWebhookServiceTest {
         OrgSubscriptionModel subscription = givenExistingRow(tierId, PREVIOUS_PERIOD_START);
         String body = subscriptionEventBodyWithItemsAndPeriod(
                 "subscription.updated", "active", List.of("pri_tier_monthly"), PERIOD_START);
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, PERIOD_START))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, PERIOD_START, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -638,7 +638,7 @@ class PaddleWebhookServiceTest {
     void handle_shouldKeepPlan_whenRowExistsAndEventHasNoItems() {
         givenExistingRow(null, null);
         String body = subscriptionEventBody("subscription.updated", "active");
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -651,7 +651,7 @@ class PaddleWebhookServiceTest {
     void handle_shouldKeepPlan_whenRowExistsAndItemsEmpty() {
         givenExistingRow(null, null);
         String body = subscriptionEventBodyWithItems("subscription.updated", "active", List.of());
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -667,7 +667,7 @@ class PaddleWebhookServiceTest {
                 .thenReturn(Optional.of(SubscriptionAddonModel.builder().id(UUID.randomUUID()).build()));
         givenExistingRow(null, null);
         String body = subscriptionEventBodyWithItems("subscription.updated", "active", List.of("pri_addon"));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -683,7 +683,7 @@ class PaddleWebhookServiceTest {
         givenExistingRow(null, null);
         String body = subscriptionEventBodyWithItems(
                 "subscription.updated", "active", List.of("pri_tier_monthly", "pri_unknown"));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -696,7 +696,7 @@ class PaddleWebhookServiceTest {
     void handle_shouldNotSyncPlan_whenUpdateAffectsNoRows() {
         givenExistingRow(null, null);
         String body = subscriptionEventBodyWithItems("subscription.updated", "active", List.of("pri_tier_monthly"));
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null))
                 .thenReturn(0);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -717,7 +717,7 @@ class PaddleWebhookServiceTest {
     void handle_shouldPublishPastDue_onTransitionIntoPastDue() {
         String body = subscriptionEventBody("subscription.past_due", "past_due");
         givenOrgResolvesToSubscriptionWithStatus("ACTIVE");
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "PAST_DUE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "PAST_DUE", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -730,7 +730,7 @@ class PaddleWebhookServiceTest {
     void handle_shouldNotPublishPastDue_whenAlreadyPastDue() {
         String body = subscriptionEventBody("subscription.past_due", "past_due");
         givenOrgResolvesToSubscriptionWithStatus("PAST_DUE");
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "PAST_DUE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "PAST_DUE", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -743,7 +743,7 @@ class PaddleWebhookServiceTest {
     void handle_shouldNotPublishPastDue_whenLeavingPastDue() {
         String body = subscriptionEventBody("subscription.updated", "active");
         givenOrgResolvesToSubscriptionWithStatus("PAST_DUE");
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null))
                 .thenReturn(1);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -756,7 +756,7 @@ class PaddleWebhookServiceTest {
     void handle_shouldNotPublishPastDue_whenUpdateAffectsNoRows() {
         String body = subscriptionEventBody("subscription.past_due", "past_due");
         givenOrgResolvesToSubscriptionWithStatus("ACTIVE");
-        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "PAST_DUE", null, null))
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "PAST_DUE", null, null, null))
                 .thenReturn(0);
 
         service.handle(signatureHeader(body, SECRET), body);
@@ -778,7 +778,7 @@ class PaddleWebhookServiceTest {
         service.handle(signatureHeader(body, SECRET), body);
 
         verify(orgSubscriptionRepository).createFromPaddleWebhook(
-                orgId, tierId, "MONTHLY", Set.of(), "sub_123", "PAST_DUE", null, null);
+                orgId, tierId, "MONTHLY", Set.of(), "sub_123", "PAST_DUE", null, null, null);
         verify(eventPublisher).publishEvent(new SubscriptionPastDueEvent(orgId));
     }
 
@@ -805,7 +805,7 @@ class PaddleWebhookServiceTest {
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -819,7 +819,7 @@ class PaddleWebhookServiceTest {
         service.handle(header, body);
 
         verify(paddleClient, never()).removeDiscountFromSubscription(any());
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
         verify(creditService, never()).consumeCredit(any(), any());
     }
 
@@ -899,10 +899,118 @@ class PaddleWebhookServiceTest {
 
         service.handle(header, body);
 
-        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
+    }
+
+    // --- stale events (JOB-462) ---
+
+    private static final Instant EVENT_TIME = Instant.parse("2026-08-10T09:00:00Z");
+
+    @Test
+    @DisplayName("handle skips a subscription event that occurred before the last applied one: no status, period, "
+            + "rollover, plan or past-due notification")
+    void handle_shouldSkipWholeEvent_whenOlderThanLastAppliedEvent() {
+        Instant previousPeriodStart = Instant.parse("2026-07-01T00:00:00Z");
+        Instant newPeriodStart = Instant.parse("2026-08-01T00:00:00Z");
+        givenExistingSubscription(OrgSubscriptionModel.builder()
+                .id(UUID.randomUUID()).orgId(orgId).subscriptionStatus("ACTIVE")
+                .paddleCurrentPeriodStartsAt(previousPeriodStart).pendingTierId(UUID.randomUUID())
+                .paddleLastEventOccurredAt(EVENT_TIME.plusSeconds(1)).build());
+        String body = withOccurredAt(subscriptionEventBodyWithItemsAndPeriod(
+                "subscription.updated", "past_due", List.of("pri_tier_monthly"), newPeriodStart), EVENT_TIME);
+
+        service.handle(signatureHeader(body, SECRET), body);
+
+        verify(orgSubscriptionRepository, never()).updateFromPaddleWebhook(any(), any(), any(), any(), any(), any());
+        verify(orgSubscriptionRepository, never()).applyPendingDowngrade(any());
+        verify(orgSubscriptionRepository, never()).updatePlanFromPaddleWebhook(any(), any(), any(), any());
+        verify(tierRepository, never()).findByPaddlePriceId(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("handle applies a subscription event newer than the last applied one and passes its occurred_at on")
+    void handle_shouldApplyAndStoreOccurredAt_whenNewerThanLastAppliedEvent() {
+        givenExistingSubscription(OrgSubscriptionModel.builder().id(UUID.randomUUID()).orgId(orgId)
+                .paddleLastEventOccurredAt(EVENT_TIME.minusNanos(1000)).build());
+        String body = withOccurredAt(subscriptionEventBody("subscription.updated", "active"), EVENT_TIME);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, EVENT_TIME))
+                .thenReturn(1);
+
+        service.handle(signatureHeader(body, SECRET), body);
+
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, EVENT_TIME);
+    }
+
+    @Test
+    @DisplayName("handle applies a redelivery with the same occurred_at as the last applied event")
+    void handle_shouldApply_whenOccurredAtEqualsLastAppliedEvent() {
+        givenExistingSubscription(OrgSubscriptionModel.builder().id(UUID.randomUUID()).orgId(orgId)
+                .paddleLastEventOccurredAt(EVENT_TIME).build());
+        String body = withOccurredAt(subscriptionEventBody("subscription.updated", "active"), EVENT_TIME);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, EVENT_TIME))
+                .thenReturn(1);
+
+        service.handle(signatureHeader(body, SECRET), body);
+
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, EVENT_TIME);
+    }
+
+    @Test
+    @DisplayName("handle applies an event when the row has no last applied event time yet")
+    void handle_shouldApply_whenNoLastAppliedEventStored() {
+        givenOrgResolvesToExistingSubscription();
+        String body = withOccurredAt(subscriptionEventBody("subscription.updated", "active"), EVENT_TIME);
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, EVENT_TIME))
+                .thenReturn(1);
+
+        service.handle(signatureHeader(body, SECRET), body);
+
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, EVENT_TIME);
+    }
+
+    @Test
+    @DisplayName("handle applies an event without occurred_at, since there's nothing to compare")
+    void handle_shouldApply_whenEventHasNoOccurredAt() {
+        givenExistingSubscription(OrgSubscriptionModel.builder().id(UUID.randomUUID()).orgId(orgId)
+                .paddleLastEventOccurredAt(EVENT_TIME).build());
+        String body = subscriptionEventBody("subscription.updated", "active");
+        when(orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null))
+                .thenReturn(1);
+
+        service.handle(signatureHeader(body, SECRET), body);
+
+        verify(orgSubscriptionRepository).updateFromPaddleWebhook(orgId, "sub_123", "ACTIVE", null, null, null);
+    }
+
+    @Test
+    @DisplayName("handle stores the first-ever event's occurred_at on the row it creates")
+    void handle_shouldStoreOccurredAt_whenCreatingTheFirstRow() {
+        UUID tierId = UUID.randomUUID();
+        SubscriptionTierModel tier = SubscriptionTierModel.builder()
+                .id(tierId).paddlePriceIdMonthly("pri_tier_monthly").paddlePriceIdAnnual("pri_tier_annual").build();
+        String body = withOccurredAt(subscriptionEventBodyWithItems(
+                "subscription.created", "active", List.of("pri_tier_monthly")), EVENT_TIME);
+        when(organisationRepository.findIdByPaddleCustomerId("ctm_123")).thenReturn(Optional.of(orgId));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.empty());
+        when(tierRepository.findByPaddlePriceId("pri_tier_monthly")).thenReturn(Optional.of(tier));
+
+        service.handle(signatureHeader(body, SECRET), body);
+
+        verify(orgSubscriptionRepository).createFromPaddleWebhook(
+                orgId, tierId, "MONTHLY", Set.of(), "sub_123", "ACTIVE", null, null, EVENT_TIME);
+    }
+
+    private void givenExistingSubscription(OrgSubscriptionModel subscription) {
+        when(organisationRepository.findIdByPaddleCustomerId("ctm_123")).thenReturn(Optional.of(orgId));
+        when(orgSubscriptionRepository.findByOrgIdForUpdate(orgId)).thenReturn(Optional.of(subscription));
     }
 
     // --- helpers ---
+
+    private static String withOccurredAt(String body, Instant occurredAt) {
+        return body.replaceFirst("\"data\":", "\"occurred_at\":\"" + occurredAt + "\",\"data\":");
+    }
 
     private static String subscriptionEventBody(String eventType, String status) {
         return "{\"event_id\":\"evt_1\",\"event_type\":\"" + eventType + "\","

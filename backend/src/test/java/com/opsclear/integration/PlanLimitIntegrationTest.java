@@ -403,7 +403,7 @@ class PlanLimitIntegrationTest {
     private void givenPaidOrg(SubscriptionTierModel tier) {
         givenOrg(null);
         subscriptionRepository.create(orgId, tier.getId(), "MONTHLY", Set.of());
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 
     private SubscriptionTierModel tier(int maxMembers, Integer maxProjects) {

@@ -172,7 +172,7 @@ class SubscriptionUpsertRaceIntegrationTest {
             if (webhookFired.compareAndSet(false, true)) {
                 CompletableFuture.runAsync(() -> subscriptionRepository.createFromPaddleWebhook(
                         orgId, tierId, billingCycle, addonIds, PADDLE_SUBSCRIPTION_ID, status,
-                        null, PERIOD_START)).join();
+                        null, PERIOD_START, null)).join();
             }
             return result;
         }).when(subscriptionRepository).findByOrgId(eq(orgId));

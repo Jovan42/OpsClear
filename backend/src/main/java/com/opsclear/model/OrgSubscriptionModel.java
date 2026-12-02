@@ -30,4 +30,5 @@ public class OrgSubscriptionModel {
     private UUID pendingTierId;
     private List<UUID> pendingAddonIds;
     private Instant paddlePendingDowngradeEffectiveAt;
+    private Instant paddleLastEventOccurredAt;
 }

@@ -734,7 +734,156 @@ class PaddleWebhookIntegrationTest {
         assertPersistedPlan(otherTier.getId(), "MONTHLY", Set.of(addon.getId()));
     }
 
+    @Test
+    @DisplayName("JOB-462: the downgrade's own subscription.updated arriving after the downgrade was cancelled (and "
+            + "after Paddle's revert event) is ignored, so the org keeps the plan Paddle bills")
+    void webhook_shouldIgnoreStaleDowngradeEvent_whenItArrivesAfterTheDowngradeWasCancelled() throws Exception {
+        SubscriptionTierModel expensive = syncedTier(mostExpensiveTier());
+        SubscriptionTierModel cheap = syncedTier(cheapestTier());
+        SubscriptionAddonModel addon = syncedAddon();
+        String subscriptionId = givenPaidPlan(expensive.getId(), Set.of(addon.getId()), PERIOD_START);
+        UUID rowId = subscriptionRepository.findByOrgId(orgId).orElseThrow().getId();
+        subscriptionRepository.schedulePendingDowngrade(
+                rowId, orgId, cheap.getId(), Set.of(), Instant.parse("2026-09-01T00:00:00Z"));
+        String downgradeEvent = subscriptionEventBodyWithItems("subscription.updated", subscriptionId, "active",
+                List.of(cheap.getPaddlePriceIdMonthly()), PERIOD_START, EVENT_TIME);
+
+        mockMvc.perform(post(ApiPaths.paddleSubscriptionCancelPendingDowngrade(orgId))
+                        .with(jwt().jwt(j -> j.subject(ownerId.toString()).claim("email", ownerEmail))))
+                .andExpect(status().isOk());
+        String revertEvent = subscriptionEventBodyWithItems("subscription.updated", subscriptionId, "active",
+                List.of(expensive.getPaddlePriceIdMonthly(), addon.getPaddlePriceIdMonthly()), PERIOD_START,
+                LATER_EVENT_TIME);
+        postWebhook(revertEvent, signatureHeader(revertEvent, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        postWebhook(downgradeEvent, signatureHeader(downgradeEvent, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedPlan(expensive.getId(), "MONTHLY", Set.of(addon.getId()));
+        assertPersistedLastEventTime(LATER_EVENT_TIME);
+    }
+
+    @Test
+    @DisplayName("JOB-462: an event older than the last one applied is skipped entirely: status, period, plan and the "
+            + "pending-downgrade rollover all stay")
+    void webhook_shouldSkipWholeEvent_whenOlderThanLastAppliedEvent() throws Exception {
+        SubscriptionTierModel tier = syncedTier(tierRepository.findById(tierId).orElseThrow());
+        SubscriptionTierModel otherTier = syncedTier(tierRepository.findAll().get(1));
+        String subscriptionId = givenPaidPlan(tier.getId(), Set.of(), PERIOD_START);
+        UUID pendingTierId = otherTier.getId();
+        dsl.update(ORG_SUBSCRIPTIONS)
+                .set(ORG_SUBSCRIPTIONS.PENDING_TIER_ID, pendingTierId)
+                .set(ORG_SUBSCRIPTIONS.PADDLE_LAST_EVENT_OCCURRED_AT, LATER_EVENT_TIME.atOffset(ZoneOffset.UTC))
+                .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))
+                .execute();
+        String stale = subscriptionEventBodyWithItems("subscription.updated", "sub_" + UUID.randomUUID(),
+                "past_due", List.of(otherTier.getPaddlePriceIdAnnual()), NEXT_PERIOD_START, EVENT_TIME);
+
+        postWebhook(stale, signatureHeader(stale, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "ACTIVE");
+        assertPersistedPlan(tier.getId(), "MONTHLY", Set.of());
+        var subscription = subscriptionRepository.findByOrgId(orgId).orElseThrow();
+        assertThat(subscription.getPaddleCurrentPeriodStartsAt()).isEqualTo(PERIOD_START);
+        assertThat(subscription.getPendingTierId()).isEqualTo(pendingTierId);
+        assertPersistedLastEventTime(LATER_EVENT_TIME);
+    }
+
+    @Test
+    @DisplayName("JOB-462: an event newer than the last one applied syncs status and plan and stores its occurred_at")
+    void webhook_shouldApplyAndStoreOccurredAt_whenNewerThanLastAppliedEvent() throws Exception {
+        String subscriptionId = givenPaidPlan(tierId, Set.of(), PERIOD_START);
+        SubscriptionTierModel otherTier = syncedTier(tierRepository.findAll().get(1));
+        dsl.update(ORG_SUBSCRIPTIONS)
+                .set(ORG_SUBSCRIPTIONS.PADDLE_LAST_EVENT_OCCURRED_AT, EVENT_TIME.atOffset(ZoneOffset.UTC))
+                .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))
+                .execute();
+        String newer = subscriptionEventBodyWithItems("subscription.updated", subscriptionId, "past_due",
+                List.of(otherTier.getPaddlePriceIdMonthly()), PERIOD_START, LATER_EVENT_TIME);
+
+        postWebhook(newer, signatureHeader(newer, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "PAST_DUE");
+        assertPersistedPlan(otherTier.getId(), "MONTHLY", Set.of());
+        assertPersistedLastEventTime(LATER_EVENT_TIME);
+    }
+
+    @Test
+    @DisplayName("JOB-462: a redelivery of the last applied event (same occurred_at) applies again and gives the same "
+            + "state")
+    void webhook_shouldApplyAgain_whenSameEventIsRedelivered() throws Exception {
+        String subscriptionId = givenPaidPlan(tierId, Set.of(), PERIOD_START);
+        SubscriptionTierModel otherTier = syncedTier(tierRepository.findAll().get(1));
+        String body = subscriptionEventBodyWithItems("subscription.updated", subscriptionId, "active",
+                List.of(otherTier.getPaddlePriceIdMonthly()), PERIOD_START, EVENT_TIME);
+        String header = signatureHeader(body, WEBHOOK_SECRET);
+        postWebhook(body, header).andExpect(status().isOk());
+        // Something outside the webhook changed the plan since; the redelivery puts Paddle's plan back.
+        UUID rowId = subscriptionRepository.findByOrgId(orgId).orElseThrow().getId();
+        subscriptionRepository.update(rowId, orgId, tierId, "ANNUAL", Set.of());
+
+        postWebhook(body, header).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "ACTIVE");
+        assertPersistedPlan(otherTier.getId(), "MONTHLY", Set.of());
+        assertPersistedLastEventTime(EVENT_TIME);
+    }
+
+    @Test
+    @DisplayName("JOB-462: the first-ever event that creates the row stores its occurred_at, so an older event "
+            + "after it is skipped")
+    void webhook_shouldStoreOccurredAt_whenFirstEverEventCreatesTheRow() throws Exception {
+        dsl.deleteFrom(ORG_SUBSCRIPTIONS).where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId)).execute();
+        SubscriptionTierModel tier = syncedTier(tierRepository.findById(tierId).orElseThrow());
+        SubscriptionTierModel otherTier = syncedTier(tierRepository.findAll().get(1));
+        String subscriptionId = "sub_" + UUID.randomUUID();
+        String created = subscriptionEventBodyWithItems("subscription.created", subscriptionId, "active",
+                List.of(tier.getPaddlePriceIdMonthly()), PERIOD_START, LATER_EVENT_TIME);
+
+        postWebhook(created, signatureHeader(created, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedLastEventTime(LATER_EVENT_TIME);
+
+        String older = subscriptionEventBodyWithItems("subscription.updated", subscriptionId, "canceled",
+                List.of(otherTier.getPaddlePriceIdMonthly()), PERIOD_START, EVENT_TIME);
+        postWebhook(older, signatureHeader(older, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "ACTIVE");
+        assertPersistedPlan(tier.getId(), "MONTHLY", Set.of());
+    }
+
+    @Test
+    @DisplayName("JOB-462: an event without occurred_at still applies and keeps the stored event time")
+    void webhook_shouldApplyAndKeepStoredTime_whenEventHasNoOccurredAt() throws Exception {
+        String subscriptionId = givenPaidPlan(tierId, Set.of(), PERIOD_START);
+        dsl.update(ORG_SUBSCRIPTIONS)
+                .set(ORG_SUBSCRIPTIONS.PADDLE_LAST_EVENT_OCCURRED_AT, EVENT_TIME.atOffset(ZoneOffset.UTC))
+                .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))
+                .execute();
+        String body = subscriptionEventBody("subscription.updated", subscriptionId, "past_due");
+
+        postWebhook(body, signatureHeader(body, WEBHOOK_SECRET)).andExpect(status().isOk());
+
+        assertPersistedStatus(subscriptionId, "PAST_DUE");
+        assertPersistedLastEventTime(EVENT_TIME);
+    }
+
     // --- helpers ---
+
+    private static final Instant EVENT_TIME = Instant.parse("2026-08-10T09:00:00.123456Z");
+    private static final Instant LATER_EVENT_TIME = Instant.parse("2026-08-10T09:05:00.654321Z");
+
+    private void assertPersistedLastEventTime(Instant expected) {
+        var record = dsl.selectFrom(ORG_SUBSCRIPTIONS)
+                .where(ORG_SUBSCRIPTIONS.ORG_ID.eq(orgId))
+                .fetchSingle();
+        assertThat(record.getPaddleLastEventOccurredAt().toInstant()).isEqualTo(expected);
+    }
+
+    private String subscriptionEventBodyWithItems(String eventType, String subscriptionId, String status,
+            List<String> priceIds, Instant periodStartsAt, Instant occurredAt) {
+        String body = subscriptionEventBodyWithItems(eventType, subscriptionId, status, priceIds, periodStartsAt);
+        return body.replaceFirst("\"data\":", "\"occurred_at\":\"" + occurredAt + "\",\"data\":");
+    }
 
     private static final Instant PERIOD_START = Instant.parse("2026-08-01T00:00:00Z");
     private static final Instant NEXT_PERIOD_START = Instant.parse("2026-09-01T00:00:00Z");

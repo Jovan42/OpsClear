@@ -105,7 +105,7 @@ class CreditGrantPaddleSyncIntegrationTest {
         // subscription, not the customer).
         UUID tierId = tierRepository.findAll().getFirst().getId();
         orgSubscriptionRepository.create(orgId, tierId, "MONTHLY", Set.of());
-        orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_rollback", "ACTIVE", null, null);
+        orgSubscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_rollback", "ACTIVE", null, null, null);
     }
 
     @Test

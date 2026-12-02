@@ -165,7 +165,7 @@ class ProjectJobSectionsIntegrationTest {
                 .filter(a -> keys.contains(a.getKey())).map(a -> a.getId()).collect(Collectors.toSet());
         UUID tierId = tierRepository.findAll().getFirst().getId();
         subscriptionRepository.create(orgId, tierId, "MONTHLY", addonIds);
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 
     private void givenHidden(UUID pid, JobSection... sections) {

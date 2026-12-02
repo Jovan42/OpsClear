@@ -129,7 +129,7 @@ class NotificationFanOutIntegrationTest {
 
         Set<UUID> addonIds = Set.of(addonId("NOTES"), addonId("APPROVALS"));
         subscriptionRepository.create(orgId, tierRepository.findAll().getFirst().getId(), "MONTHLY", addonIds);
-        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, "sub_test_" + orgId, "ACTIVE", null, null, null);
     }
 
     // Other integration classes only clean some tables, so leave nothing of ours behind.

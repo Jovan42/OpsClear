@@ -77,6 +77,9 @@ import java.util.UUID;
  * it, and since JOB-459 also re-sync its tier, billing cycle and add-ons from the same
  * items (except during a scheduled downgrade, see {@code syncPlanFromItems}).
  *
+ * <p>JOB-462: a subscription event that occurred before the last one applied to the row (Paddle's
+ * {@code occurred_at}) is ignored entirely, since Paddle doesn't guarantee delivery order.
+ *
  * <p>No explicit "already processed this event_id" ledger: every write here is a
  * plain field overwrite (UPDATE, not INSERT, once the row exists), so processing
  * the same event twice produces the same end state either way — naturally
@@ -185,14 +188,21 @@ public class PaddleWebhookService {
             return;
         }
 
+        if (isStale(existing.get(), event)) {
+            log.info("Paddle event {} ({}) occurred at {}, before the last applied event at {} for org {} — "
+                    + "ignoring it", event.eventId(), event.eventType(), event.occurredAt(),
+                    existing.get().getPaddleLastEventOccurredAt(), orgId.get());
+            return;
+        }
+
         boolean periodRolledOver = periodRolledOver(existing.get(), currentPeriodStartsAt);
         boolean downgradeStillPending = existing.get().getPendingTierId() != null && !periodRolledOver;
         if (periodRolledOver) {
             applyPendingDowngrade(existing.get());
         }
 
-        int rows = orgSubscriptionRepository.updateFromPaddleWebhook(
-                orgId.get(), event.data().id(), localStatus, scheduledCancellationAt, currentPeriodStartsAt);
+        int rows = orgSubscriptionRepository.updateFromPaddleWebhook(orgId.get(), event.data().id(), localStatus,
+                scheduledCancellationAt, currentPeriodStartsAt, event.occurredAt());
         if (rows == 0) {
             log.warn("Paddle event {} ({}) references org {} — no matching org_subscriptions row",
                     event.eventId(), event.eventType(), orgId.get());
@@ -302,7 +312,8 @@ public class PaddleWebhookService {
         }
 
         orgSubscriptionRepository.createFromPaddleWebhook(orgId, plan.tier().getId(), plan.billingCycle(),
-                plan.addonIds(), event.data().id(), localStatus, scheduledCancellationAt, currentPeriodStartsAt);
+                plan.addonIds(), event.data().id(), localStatus, scheduledCancellationAt, currentPeriodStartsAt,
+                event.occurredAt());
         log.info("Created org_subscriptions row for org {} from Paddle event {} ({}): tier={}, addons={}",
                 orgId, event.eventId(), event.eventType(), plan.tier().getId(), plan.addonIds().size());
         return true;
@@ -380,6 +391,16 @@ public class PaddleWebhookService {
         }
         return subscription.getPaddleCurrentPeriodStartsAt() == null
                 || currentPeriodStartsAt.isAfter(subscription.getPaddleCurrentPeriodStartsAt());
+    }
+
+    // JOB-462, ADR-0044: Paddle doesn't guarantee delivery order and redelivers on failure, so an event that
+    // occurred before the last one applied would set an outdated status, period or plan. Checked under the row
+    // lock taken by findByOrgIdForUpdate, so two concurrent webhooks can't both pass it. Equal times (a
+    // redelivery of the same event) apply again: every write is an overwrite, so the result is the same. Without
+    // a time on either side there's nothing to compare, so the event applies.
+    private static boolean isStale(OrgSubscriptionModel subscription, PaddleWebhookEvent event) {
+        Instant lastApplied = subscription.getPaddleLastEventOccurredAt();
+        return lastApplied != null && event.occurredAt() != null && lastApplied.isAfter(event.occurredAt());
     }
 
     private void applyPendingDowngrade(OrgSubscriptionModel subscription) {

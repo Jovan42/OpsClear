@@ -124,7 +124,7 @@ class PaddleDowngradeWebhookRaceIntegrationTest {
                 .min(Comparator.comparingInt(SubscriptionTierModel::getPriceMonthly)).orElseThrow());
 
         subscriptionRepository.createFromPaddleWebhook(orgId, expensiveTier.getId(), "MONTHLY", Set.of(),
-                PADDLE_SUBSCRIPTION_ID, "ACTIVE", null, PERIOD_START);
+                PADDLE_SUBSCRIPTION_ID, "ACTIVE", null, PERIOD_START, null);
     }
 
     @Test

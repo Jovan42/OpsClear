@@ -506,7 +506,7 @@ class NotificationOrgEventsIntegrationTest {
     private String givenActivePaddleSubscription() {
         String subscriptionId = "sub_" + UUID.randomUUID();
         subscriptionRepository.create(orgId, tierRepository.findAll().getFirst().getId(), "MONTHLY", Set.of());
-        subscriptionRepository.updateFromPaddleWebhook(orgId, subscriptionId, "ACTIVE", null, null);
+        subscriptionRepository.updateFromPaddleWebhook(orgId, subscriptionId, "ACTIVE", null, null, null);
         dsl.update(ORGANISATIONS).set(ORGANISATIONS.PADDLE_CUSTOMER_ID, customerId())
                 .where(ORGANISATIONS.ID.eq(orgId)).execute();
         return subscriptionId;
