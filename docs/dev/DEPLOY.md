@@ -8,9 +8,13 @@ committed). The app is served at **https://opsclear.app**.
 
 `.github/workflows/deploy.yml` runs on every push to `main`: over SSH it does `git pull` and
 rebuilds the backend and/or frontend service, depending on which paths changed. Each SSH step has a
-30 minute command timeout (the action's 10 minute default cut off slow builds), and the frontend
-deploy uses `--no-deps` so it doesn't rebuild or recreate the backend. nginx resolves `backend` at
-startup, so the backend container must be running when the frontend is deployed. It doesn't restart
+30 minute command timeout (the action's 10 minute default cut off slow builds). The frontend deploy
+runs `build frontend`, then `up -d frontend` (no `--build`, no `--no-deps`), so a running backend is
+left alone and a stopped one is started. It then waits up to about 2 minutes for the frontend
+container to be healthy and fails the job, printing `docker compose ps` and the frontend logs, if
+it isn't. If the frontend keeps restarting with `host not found in upstream` (nginx resolves
+`backend` and `keycloak` at startup), run `up -d backend keycloak` and then `up -d frontend`.
+It doesn't restart
 Keycloak and doesn't re-read changed `.env.prod` values for services it doesn't rebuild. After
 changing `.env.prod` or `docker-compose.prod.yml`, run on the droplet:
 
