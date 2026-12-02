@@ -245,6 +245,9 @@ curl -sI https://opsclear.app/projects | grep -i x-robots-tag      # noindex
 5. Check the link preview in [LinkedIn Post Inspector](https://www.linkedin.com/post-inspector/)
    and the `SoftwareApplication` data in the
    [Rich Results Test](https://search.google.com/test/rich-results) for `https://opsclear.app/`.
+   The test should detect the item without errors, and [validator.schema.org](https://validator.schema.org/)
+   should show it with no errors. "Not eligible" for the rich result is expected: Google also
+   wants `aggregateRating` or `review`, and OpsClear has no real ratings to publish.
 
 ## Domain email
 

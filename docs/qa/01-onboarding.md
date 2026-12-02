@@ -570,7 +570,26 @@ Afterwards, delete the `+waitlist` row too.
 - [ ] The invited person creates an account and joins Brightline without seeing the card
 - [ ] The developer gets the **Create your organisation** form and can create a test org
 
+## ONB-38 Search engines and link previews see the public pages
+**As:** Anonymous visitor (private window), then the developer with a terminal · **Day:** 1 · **Needs:** the JOB-469 build deployed on prod
+
+1. Open the home page and look at the browser tab. Click **Features** in the top bar, then **Terms of Service** in the footer, then **Back to home**.
+2. Switch to Serbian with the **EN** button and open **Features** again.
+3. In a terminal, run `curl -sI https://opsclear.app/robots.txt`, `curl -sI https://opsclear.app/sitemap.xml`, `curl -s https://opsclear.app/features | grep og:title` and `curl -sI https://opsclear.app/projects`.
+4. Open `https://opsclear.app/sitemap.xml` in the browser.
+5. Paste `https://opsclear.app/` into [LinkedIn Post Inspector](https://www.linkedin.com/post-inspector/), then send it to yourself in a messaging app (WhatsApp, Viber or similar).
+6. Run `https://opsclear.app/` through Google's [Rich Results Test](https://search.google.com/test/rich-results).
+
+- [ ] The tab reads "Job status tracking for small teams · OpsClear" on the home page, "Features · OpsClear" on **Features** and "Terms of Service · OpsClear" on the Terms, and changes with every click, back home included
+- [ ] In Serbian the **Features** tab reads "Funkcije · OpsClear"
+- [ ] `robots.txt` is `text/plain` and `sitemap.xml` is `application/xml`, both real files, not the app's HTML
+- [ ] The `og:title` line shows "Features · OpsClear", and `/projects` has `X-Robots-Tag: noindex`
+- [ ] The sitemap lists the home page, `/features`, `/early-access`, `/guide` and every guide page, and `/terms`, `/privacy` and `/refunds`, all on `https://opsclear.app`, and no app page
+- [ ] LinkedIn and the messaging app show the title, the home page description and the share image (the OpsClear logo with "What's actually happening with your work today?")
+- [ ] The Rich Results Test detects a `SoftwareApplication` item with no errors. "Not eligible" for a rich result is expected: Google also wants ratings or reviews, which OpsClear doesn't publish
+
 ## Not manual
+- The per-page head of every public page (title, description, canonical, Open Graph and Twitter tags), the sitemap matching the en guide files, and the static titles matching what the pages set at runtime (JOB-469): covered by `frontend/seo/render.test.ts` and `frontend/seo/pages.test.ts`, and the runtime titles by the E2E `landing-page/page-titles.cy.ts`. ONB-38 checks a sample on prod.
 - Invite emails never failing the invite when sending fails: covered by `InviteEmailListenerTest`.
 - The Keycloak `verifyEmail` realm setting on a fresh install: covered by the `@smoke` E2E `auth-flows/registration.cy.ts`, which clicks the real verification link.
 - Two simultaneous org creations with the same slug: covered by `OrganisationServiceTest` and the unique index from migration V039.

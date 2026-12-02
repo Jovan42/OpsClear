@@ -84,11 +84,16 @@ export function loadSeoPages(frontendRoot: string, baseUrl: string): SeoPage[] {
         applicationCategory: 'BusinessApplication',
         operatingSystem: 'Web',
         url: `${baseUrl}/`,
+        // The free trial, stated as a trial: named, limited to 30 days, and described as leading
+        // to a paid plan, so price 0 isn't read as OpsClear being free. Plan prices aren't listed
+        // here because they live in the backend's catalog and change without a frontend build.
         offers: {
           '@type': 'Offer',
+          name: '30-day free trial',
+          description: '30 days free, no credit card needed. A paid subscription is needed after the trial.',
           price: '0',
           priceCurrency: 'EUR',
-          description: '30-day free trial, no credit card needed.',
+          eligibleDuration: { '@type': 'QuantitativeValue', value: 30, unitCode: 'DAY' },
         },
       },
     },

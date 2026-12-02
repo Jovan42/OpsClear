@@ -59,12 +59,17 @@ describe('loadSeoPages', () => {
     expect(byPath.get('/guide/sign-up')?.type).toBe('article');
   });
 
-  it('puts the SoftwareApplication data with the free trial offer on the home page only', () => {
+  it('puts the SoftwareApplication data, with the offer named and limited as a trial, on the home page only', () => {
     expect(byPath.get('/')?.jsonLd).toMatchObject({
       '@type': 'SoftwareApplication',
       applicationCategory: 'BusinessApplication',
       url: 'https://opsclear.app/',
-      offers: { '@type': 'Offer', price: '0' },
+      offers: {
+        '@type': 'Offer',
+        name: '30-day free trial',
+        price: '0',
+        eligibleDuration: { value: 30, unitCode: 'DAY' },
+      },
     });
     expect(pages.filter((page) => page.jsonLd)).toHaveLength(1);
   });
