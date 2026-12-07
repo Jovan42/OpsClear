@@ -73,6 +73,9 @@ jobs:
             set -e
             cd ~/OpsClear
             git pull origin main
+            # Frontend Sentry release (ADR-0065), baked into the build as VITE_SENTRY_RELEASE. Only this shell sees
+            # it: the backend reads its release from .env.release, so its config doesn't change here (JOB-468).
+            export SENTRY_RELEASE=$(git rev-parse --short HEAD)
             C="docker compose -f docker-compose.prod.yml --env-file .env.prod"
             $C build frontend
             $C up -d frontend

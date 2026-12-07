@@ -130,6 +130,17 @@ services:
         VITE_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-opsclear}
         VITE_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-opsclear-frontend}
         VITE_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
+        # Error reporting (ADR-0065). Empty VITE_SENTRY_DSN: Sentry off in the browser. SENTRY_RELEASE is the
+        # deployed commit, exported only by the frontend deploy's shell (deploy.yml) for this build; the backend
+        # reads its own release from .env.release, so this doesn't change the backend's config.
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+        VITE_SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+        SENTRY_ORG: ${SENTRY_ORG:-}
+        SENTRY_PROJECT: ${SENTRY_PROJECT:-}
+      # Source map upload token, mounted only into the build step (frontend/Dockerfile), never a build arg.
+      secrets:
+        - sentry_auth_token
     # 443 serves the app at https://opsclear.app; 8443 is the old port, kept so old
     # https://…sslip.io:8443 links reach nginx and get redirected (see frontend/nginx.conf).
     # APP_URL (or APP_HOST/APP_PORT) only shapes the URLs the app builds; it doesn't pick the
@@ -167,3 +178,8 @@ services:
 volumes:
   postgres_data:
   portainer_data:
+
+secrets:
+  # From SENTRY_AUTH_TOKEN in .env.prod. Empty or unset: no source map upload, the build still works.
+  sentry_auth_token:
+    environment: SENTRY_AUTH_TOKEN

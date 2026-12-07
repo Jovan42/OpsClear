@@ -1,7 +1,8 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AddonCode, OrgAccessResponse, OrgSubscriptionResponse, OrganisationResponse } from '../../types';
 import { hasAddonAccess, isAddonUsableForWrites as addonUsableForWrites } from './addonAccess';
+import { setSentryOrg } from '../../sentry';
 
 export interface OrgState {
   org: OrganisationResponse | null;
@@ -33,6 +34,12 @@ export const OrgContext = createContext<OrgState>({
 export function OrgProvider({ children }: { children: ReactNode }) {
   const [org, setOrgState] = useState<OrganisationResponse | null>(null);
   const [subscription, setSubscriptionState] = useState<OrgSubscriptionResponse | null>(null);
+  const orgId = org?.id ?? null;
+
+  // ADR-0065: tag Sentry events with the org ID.
+  useEffect(() => {
+    setSentryOrg(orgId);
+  }, [orgId]);
 
   function setOrg(next: OrganisationResponse) {
     setOrgState(next);
