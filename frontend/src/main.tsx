@@ -10,8 +10,16 @@ import { OrgProvider } from './features/org/OrgContext';
 import { invalidateMyOrg } from './features/org/useOrganisation';
 import { isOrgLockedError, onOrgLocked } from './api/client';
 import { router } from './router';
+import { initSentry } from './sentry';
 import './i18n';
 import './index.css';
+
+// ADR-0065: error reporting, only when VITE_SENTRY_DSN is set at build time. Before rendering.
+initSentry({
+  VITE_SENTRY_DSN: import.meta.env.VITE_SENTRY_DSN as string | undefined,
+  VITE_SENTRY_ENVIRONMENT: import.meta.env.VITE_SENTRY_ENVIRONMENT as string | undefined,
+  VITE_SENTRY_RELEASE: import.meta.env.VITE_SENTRY_RELEASE as string | undefined,
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {

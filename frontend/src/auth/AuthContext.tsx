@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import keycloak from './keycloak';
 import { E2E_TOKEN_KEY, E2E_REFRESH_TOKEN_KEY, E2E_ID_TOKEN_KEY } from './e2eAuth';
 import { recordAccountAction } from './passwordChange';
+import { setSentryUser } from '../sentry';
 
 export interface AuthState {
   ready: boolean;
@@ -82,7 +83,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     keycloak.onAuthRefreshSuccess = () => {
       setState((prev) => ({ ...prev, token: keycloak.token ?? null }));
     };
+    keycloak.onAuthLogout = () => setSentryUser(null);
   }, []);
+
+  // ADR-0065: Sentry events carry the user ID only, never the email or name.
+  useEffect(() => {
+    setSentryUser(state.authenticated ? state.userId : null);
+  }, [state.authenticated, state.userId]);
 
   if (!state.ready) {
     return (

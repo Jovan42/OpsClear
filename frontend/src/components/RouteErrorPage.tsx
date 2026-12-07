@@ -1,4 +1,6 @@
-import { useRouteError } from 'react-router-dom';
+import { useEffect } from 'react';
+import { isRouteErrorResponse, useRouteError } from 'react-router-dom';
+import { reportRouteError } from '../sentry';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n';
 
@@ -11,6 +13,10 @@ function getMessage(error: unknown): string {
 export default function RouteErrorPage() {
   const { t } = useTranslation('shared2');
   const error = useRouteError();
+  // Route errors stop here and never reach ErrorBoundary, so report them to Sentry (ADR-0065).
+  useEffect(() => {
+    reportRouteError(error, isRouteErrorResponse);
+  }, [error]);
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-center px-6">
       <p className="text-gray-900 dark:text-gray-100 font-semibold">{t('errorPage.somethingWentWrong')}</p>
