@@ -183,6 +183,10 @@ export function setSentryOrg(orgId: string | null): void {
   Sentry.setTag('org_id', orgId ?? undefined);
 }
 
-export function reportError(error: unknown, extra?: Record<string, unknown>): void {
-  Sentry.captureException(error, extra ? { extra } : undefined);
+/**
+ * Reports an error caught by the router's errorElement. Those errors never reach ErrorBoundary.
+ * A route error response (the router's 404/405, a thrown Response) isn't a code error and is skipped.
+ */
+export function reportRouteError(error: unknown, isRouteResponse: (error: unknown) => boolean): void {
+  if (!isRouteResponse(error)) Sentry.captureException(error);
 }

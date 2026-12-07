@@ -1,7 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Sentry from '@sentry/react';
 import type { ErrorEvent } from '@sentry/react';
-import { createThrottle, initSentry, scrubBreadcrumb, scrubEvent, scrubUrl, sentryOptions, setSentryUser } from './sentry';
+import { isRouteErrorResponse } from 'react-router-dom';
+import {
+  createThrottle,
+  initSentry,
+  reportRouteError,
+  scrubBreadcrumb,
+  scrubEvent,
+  scrubUrl,
+  sentryOptions,
+  setSentryUser,
+} from './sentry';
 
 vi.mock('@sentry/react', () => ({
   init: vi.fn(),
@@ -139,5 +149,20 @@ describe('ignoreErrors', () => {
 
   it('keeps real errors', () => {
     expect(ignored("TypeError: Cannot read properties of undefined (reading 'name')")).toBe(false);
+  });
+});
+
+describe('reportRouteError', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('reports an error thrown while rendering a route', () => {
+    const error = new Error('render failed');
+    reportRouteError(error, isRouteErrorResponse);
+    expect(Sentry.captureException).toHaveBeenCalledWith(error);
+  });
+
+  it("skips the router's own error responses, such as a 404", () => {
+    reportRouteError({ status: 404, statusText: 'Not Found', internal: true, data: 'no route' }, isRouteErrorResponse);
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 });

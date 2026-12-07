@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { isRouteErrorResponse, useRouteError } from 'react-router-dom';
-import * as Sentry from '@sentry/react';
+import { reportRouteError } from '../sentry';
 import { useTranslation } from 'react-i18next';
 import i18n from '../i18n';
 
@@ -13,10 +13,9 @@ function getMessage(error: unknown): string {
 export default function RouteErrorPage() {
   const { t } = useTranslation('shared2');
   const error = useRouteError();
-  // Route errors stop at the router's errorElement and never reach ErrorBoundary, so report them
-  // here (ADR-0065). A 404/405 response from the router isn't a code error.
+  // Route errors stop here and never reach ErrorBoundary, so report them to Sentry (ADR-0065).
   useEffect(() => {
-    if (!isRouteErrorResponse(error)) Sentry.captureException(error);
+    reportRouteError(error, isRouteErrorResponse);
   }, [error]);
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-center px-6">

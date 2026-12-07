@@ -21,6 +21,7 @@ changing `.env.prod` or `docker-compose.prod.yml`, run on the droplet:
 ```sh
 cd ~/OpsClear
 echo "SENTRY_RELEASE=$(git rev-parse --short HEAD)" > .env.release   # Sentry release of the backend (ADR-0065)
+export SENTRY_RELEASE=$(git rev-parse --short HEAD)                  # Sentry release of the frontend build
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
@@ -29,6 +30,18 @@ writes it the same way; the frontend job leaves it alone, so a frontend deploy d
 and doesn't recreate it. Write it whenever the backend is rebuilt from a new commit. Other compose commands don't
 need it, and without the file the backend reports no release. `env_file` with `required: false` needs Docker
 Compose 2.24 or later (`docker compose version`).
+
+The frontend's Sentry release (ADR-0065) is baked into its build as `VITE_SENTRY_RELEASE`, from a `SENTRY_RELEASE`
+exported in the shell that runs the build. The frontend deploy job exports it; for a manual rebuild export it as
+above, or the frontend ships with no release. It's only a shell variable, so the backend's config doesn't change.
+
+- **BuildKit:** the frontend build mounts the Sentry auth token as a BuildKit secret
+  (`RUN --mount=type=secret`), which needs Docker Engine 23 or later (`docker version`).
+- **Keep `SENTRY_AUTH_TOKEN=` in `.env.prod`**, even empty: compose reads the build secret from it, and an older
+  Compose may fail the build when the variable is missing. Empty means no source map upload; the build still works.
+- **Changing only the token** (or `SENTRY_ORG`/`SENTRY_PROJECT`) doesn't change any file Docker caches on, so the
+  build step is reused and nothing is uploaded. Re-upload the source maps with
+  `docker compose -f docker-compose.prod.yml --env-file .env.prod build --no-cache frontend`, then `up -d frontend`.
 
 ## Sign-up and registration: closed until launch, open on launch day
 
